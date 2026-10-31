@@ -10,3 +10,6 @@
 [submodule "extlibs/dhb"]
 	path = extlibs/dhb
 	url = https://github.com/hu-macsy/dhb
+[submodule "extlibs/eigen"]
+	path = extlibs/eigen
+	url = https://gitlab.com/libeigen/eigen.git
