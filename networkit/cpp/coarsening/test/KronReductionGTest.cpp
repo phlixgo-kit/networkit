@@ -1,0 +1,226 @@
+#include <gtest/gtest.h>
+#include <Eigen/Dense>
+#include <networkit/coarsening/KronReduction.hpp>
+#include <networkit/graph/Graph.hpp>
+#include <networkit/io/METISGraphReader.hpp>
+#include <networkit/graph/GraphTools.hpp>
+#include <queue>
+#include <functional>
+
+namespace NetworKit {
+
+class KronReductionGTest : public testing::Test {
+    protected:
+        METISGraphReader reader;
+};
+
+Eigen::MatrixXd createLaplacian(const Graph &G) {
+    const count N = G.upperNodeIdBound();
+    Eigen::MatrixXd L = Eigen::MatrixXd::Zero(N, N);
+    G.forEdges([&](node u, node v, edgeweight w) {
+        L(u, v) -= w;
+        L(v, u) -= w;
+        L(u, u) += w;
+        L(v, v) += w;
+    });
+    return L;
+}
+
+void reduceNodebyNode(Graph &G, std::vector<node> nodesToEliminate) {
+    using Entry = std::pair<count, node>;
+    std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> pq_lowestDegree;
+    for (node u : nodesToEliminate) {
+        pq_lowestDegree.push({G.degree(u), u});
+    }
+    std::vector<bool> handledNeighbors(G.upperNodeIdBound(), false);
+
+    while (!pq_lowestDegree.empty()) {
+        auto [_, u] = pq_lowestDegree.top();
+        pq_lowestDegree.pop();
+        std::fill(handledNeighbors.begin(), handledNeighbors.end(), false);
+        double denominator = G.weightedDegree(u);
+        G.forNeighborsOf(u, [&](node v, edgeweight w) {
+            handledNeighbors[v] = true;
+            G.forNeighborsOf(u, [&](node l, edgeweight k) {
+                if (!handledNeighbors[l]) {
+                    double uv_edgeweight = (w * k) / denominator;
+                    G.increaseWeight(v, l, uv_edgeweight);
+                }
+            });
+        });
+        G.removeNode(u);
+    }
+}
+
+void validateReducedGraphNodes(const Graph &expected, const Graph &computed) {
+    ASSERT_EQ(expected.numberOfNodes(), computed.numberOfNodes());
+
+    expected.forNodes([&](node u) {
+        ASSERT_TRUE(computed.hasNode(u)) << "Node " << u << " is missing in the reduced graph";
+    });
+}
+
+void validateReducedGraphEdges(const Graph &expected, const Graph &computed, double tol) {
+    ASSERT_EQ(expected.numberOfEdges(), computed.numberOfEdges());
+
+    expected.forEdges([&](node u, node v, edgeweight ew) {
+        EXPECT_TRUE(computed.hasEdge(u, v)) << "Edge (" << u << ", " << v << ") is missing";
+        EXPECT_NEAR(computed.weight(u, v), ew, tol)
+            << "Incorrect weight for edge (" << u << ", " << v << ")";
+    });
+}
+
+void expectLaplacianMatches(const GraphLaplacian &computed, const Eigen::MatrixXd &expected,
+                            const Graph &G, double tol) {
+    const Eigen::MatrixXd Q(computed.Q);
+    G.forNodes([&](node u) {
+        G.forNodes([&](node v) {
+            EXPECT_NEAR(Q(computed.nodeToRow[u], computed.nodeToRow[v]), expected(u, v), tol)
+                << "Laplace-Eintrag (" << u << ", " << v << ")";
+        });
+    });
+}
+
+void validateNodeRowMappingGred(const GraphLaplacian &L, const Graph &G, const std::vector<bool> &eliminateNodes) {
+    count eliminationCounter = 0;
+    G.forNodes([&](node u) {
+        if (L.nodeToRow[u] != u - eliminationCounter) {
+            ASSERT_TRUE(u > L.nodeToRow[u]);
+            for (int i = L.nodeToRow[u] + eliminationCounter; i < u; ++i) {
+                ASSERT_TRUE(eliminateNodes[i]);
+                eliminationCounter++;
+            }
+        }
+        ASSERT_TRUE(u == L.rowToNode[L.nodeToRow[u]]) << "Row to  mapping is incorrect for node " << u;
+    });
+}
+
+void validateNodeRowMappingOrig(const GraphLaplacian &L, const Graph &G, count numberRemainingNodes, const std::vector<bool> &eliminateNodes) {
+    index idx_remaining_nodes = 0;
+    index idx_eliminated_nodes =  numberRemainingNodes;
+    G.forNodes([&](node u) {
+        if (eliminateNodes[u]) {
+            ASSERT_EQ(L.nodeToRow[u], idx_eliminated_nodes);
+            ASSERT_EQ(L.rowToNode[idx_eliminated_nodes], u);
+            idx_eliminated_nodes++;
+        } else {
+            ASSERT_EQ(L.nodeToRow[u], idx_remaining_nodes);
+            ASSERT_EQ(L.rowToNode[idx_remaining_nodes], u);
+            idx_remaining_nodes++;
+        }
+    });
+}
+
+void validateSymmetricLaplacian(const GraphLaplacian &L, double tol) {
+    ASSERT_EQ(L.Q.rows(), L.Q.cols());
+    const SpMat X = L.Q - SpMat(L.Q.transpose());
+    
+    double maxDiff = 0.0;
+    for (Eigen::Index k = 0; k < X.outerSize(); ++k) {
+        for (SpMat::InnerIterator it(X, k); it; ++it) {
+            maxDiff = std::max(maxDiff, std::abs(it.value()));
+        }
+    }
+    EXPECT_LE(maxDiff, tol) << "Laplacian is not symmetric. Max difference: " << maxDiff;
+    
+}
+
+void validateRowSum(const GraphLaplacian &L, double tol) {
+    const Eigen::VectorXd x = L.Q * Eigen::VectorXd::Ones(L.Q.rows());
+    for (Eigen::Index k = 0; k < x.size(); ++k) {
+        EXPECT_NEAR(x(k), 0.0, tol) << "Row sum is not zero for row " << k << ". Row sum: " << x(k);
+    }
+}
+
+void validateExistingPath(const Graph &G, const Graph &Gred) {
+    std::vector<bool> visited(G.upperNodeIdBound(), false);
+    Gred.forEdges([&](node u, node v) {
+        std::fill(visited.begin(), visited.end(), false);
+        std::queue<node> q;
+        q.push(u);
+        visited[u] = true;
+
+        while (!q.empty()) {
+            node current = q.front();
+            q.pop();
+
+            if (current == v) {
+                break;
+            }
+
+            G.forNeighborsOf(current, [&](node neighbor) {
+                if (!visited[neighbor]) {
+                    visited[neighbor] = true;
+                    q.push(neighbor);
+                }
+            });
+        }
+        if (!visited[v]) {
+            FAIL() << "No path exists between nodes " << u << " and " << v << " in the reduced graph.";
+        }
+    });    
+}
+
+void validateSamePotentials(const GraphLaplacian &Qred, const GraphLaplacian &Q, double tol) {
+    Eigen::VectorXd b = Eigen::VectorXd::Zero(Q.Q.rows() - 1);
+    Eigen::VectorXd b_red = Eigen::VectorXd::Zero(Qred.Q.rows() - 1);
+    for (count i = 0; i < Qred.Q.rows() - 1; ++i) {
+        b(i) = Aux::Random::real(-1.0, 1.0);
+        b_red(i) = b(i);
+    }
+    Solver solver;
+    solver.compute(Q.Q.bottomRightCorner(Q.Q.rows() - 1, Q.Q.cols() - 1));
+    Eigen::VectorXd x = solver.solve(b);
+    solver.compute(Qred.Q.bottomRightCorner(Qred.Q.rows() - 1, Qred.Q.cols() - 1));
+    Eigen::VectorXd x_red = solver.solve(b_red);
+    for (count i = 0; i < Qred.Q.rows() - 1; ++i) {
+        EXPECT_NEAR(x(i), x_red(i), tol) << "Potentials do not match for node " << Q.rowToNode[i + 1] << ". x: " << x(i) << ", x_red: " << x_red(i);
+    }
+}
+
+void validate(const Graph &G, std::vector<node> nodesToEliminate, double tol = 1e-12) {
+    KronReduction kr(G, nodesToEliminate);
+    kr.run();
+    const Graph &GredComputed = kr.getReducedGraph();
+
+    Graph expectedGred = GraphTools::toWeighted(G);
+    reduceNodebyNode(expectedGred, nodesToEliminate);
+
+    ASSERT_NO_FATAL_FAILURE(validateReducedGraphNodes(expectedGred, GredComputed));
+    ASSERT_NO_FATAL_FAILURE(validateReducedGraphEdges(expectedGred, GredComputed, tol));
+
+    ASSERT_NO_FATAL_FAILURE(validateExistingPath(G, GredComputed));
+
+    GraphLaplacian reducedLaplacian(kr.getReducedGraphLaplacian());
+    GraphLaplacian originalLaplacian(kr.getOriginalGraphLaplacian());
+
+    ASSERT_NO_FATAL_FAILURE(validateSamePotentials(reducedLaplacian, originalLaplacian, tol));
+    ASSERT_NO_FATAL_FAILURE(validateSymmetricLaplacian(originalLaplacian, tol));
+    ASSERT_NO_FATAL_FAILURE(validateSymmetricLaplacian(reducedLaplacian, tol));
+    ASSERT_NO_FATAL_FAILURE(validateRowSum(originalLaplacian, tol));
+    ASSERT_NO_FATAL_FAILURE(validateRowSum(reducedLaplacian, tol));
+
+    ASSERT_NO_FATAL_FAILURE(expectLaplacianMatches(originalLaplacian, createLaplacian(G), G, tol));
+    
+    ASSERT_NO_FATAL_FAILURE(expectLaplacianMatches(reducedLaplacian, createLaplacian(expectedGred), expectedGred, tol));
+
+    std::vector<bool> eliminateNodes(G.upperNodeIdBound(), false);
+    for (node u : nodesToEliminate) {
+        eliminateNodes[u] = true;
+    }
+    
+    ASSERT_NO_FATAL_FAILURE(validateNodeRowMappingOrig(originalLaplacian, G, G.numberOfNodes() - nodesToEliminate.size(), eliminateNodes));
+    validateNodeRowMappingGred(reducedLaplacian, expectedGred, eliminateNodes);
+}
+
+
+TEST_F(KronReductionGTest, testTiny01) {
+    const Graph G = reader.read("input/tiny_01.graph");
+    validate(G, {2, 5});
+    validate(G, {1, 3, 6});
+    validate(G, {0, 4});
+    validate(G, {0, 1, 2, 3, 4, 5});
+    validate(G, {3});
+}
+
+} // namespace NetworKit

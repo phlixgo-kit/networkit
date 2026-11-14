@@ -3,6 +3,7 @@ networkit_add_module(coarsening
     GraphCoarsening.cpp
     MatchingCoarsening.cpp
     ParallelPartitionCoarsening.cpp
+    KronReduction.cpp
     )
 
 networkit_module_link_modules(coarsening
