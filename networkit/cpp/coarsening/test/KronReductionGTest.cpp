@@ -132,7 +132,7 @@ void validateRowSum(const GraphLaplacian &L, double tol) {
     }
 }
 
-void validateExistingPath(const Graph &G, const Graph &Gred) {
+void validateExistingPath(const Graph &G, const Graph &Gred, std::vector<bool> &eliminateNodes) {
     std::vector<bool> visited(G.upperNodeIdBound(), false);
     Gred.forEdges([&](node u, node v) {
         std::fill(visited.begin(), visited.end(), false);
@@ -144,12 +144,15 @@ void validateExistingPath(const Graph &G, const Graph &Gred) {
             node current = q.front();
             q.pop();
 
-            if (current == v) {
-                break;
-            }
-
             G.forNeighborsOf(current, [&](node neighbor) {
-                if (!visited[neighbor]) {
+                if (visited[neighbor]) {
+                    return;
+                }
+                if (neighbor == v) {
+                    visited[neighbor] = true;
+                    return;
+                }
+                if (eliminateNodes[neighbor]) {
                     visited[neighbor] = true;
                     q.push(neighbor);
                 }
@@ -189,8 +192,6 @@ void validate(const Graph &G, std::vector<node> nodesToEliminate, double tol = 1
     ASSERT_NO_FATAL_FAILURE(validateReducedGraphNodes(expectedGred, GredComputed));
     ASSERT_NO_FATAL_FAILURE(validateReducedGraphEdges(expectedGred, GredComputed, tol));
 
-    ASSERT_NO_FATAL_FAILURE(validateExistingPath(G, GredComputed));
-
     GraphLaplacian reducedLaplacian(kr.getReducedGraphLaplacian());
     GraphLaplacian originalLaplacian(kr.getOriginalGraphLaplacian());
 
@@ -208,19 +209,32 @@ void validate(const Graph &G, std::vector<node> nodesToEliminate, double tol = 1
     for (node u : nodesToEliminate) {
         eliminateNodes[u] = true;
     }
+    ASSERT_NO_FATAL_FAILURE(validateExistingPath(G, GredComputed, eliminateNodes));
     
     ASSERT_NO_FATAL_FAILURE(validateNodeRowMappingOrig(originalLaplacian, G, G.numberOfNodes() - nodesToEliminate.size(), eliminateNodes));
     validateNodeRowMappingGred(reducedLaplacian, expectedGred, eliminateNodes);
 }
 
+size_t numberNodesToEliminate(const Graph &G, double fraction) {
+    return std::max(1, (int)(G.numberOfNodes() * fraction));
+}
+
 
 TEST_F(KronReductionGTest, testTiny01) {
     const Graph G = reader.read("input/tiny_01.graph");
-    validate(G, {2, 5});
-    validate(G, {1, 3, 6});
-    validate(G, {0, 4});
-    validate(G, {0, 1, 2, 3, 4, 5});
-    validate(G, {3});
+    validate(G, GraphTools::randomNodes(G, numberNodesToEliminate(G, 0.1)));
+    validate(G, GraphTools::randomNodes(G, numberNodesToEliminate(G, 0.3)));
+    validate(G, GraphTools::randomNodes(G, numberNodesToEliminate(G, 0.5)));
+    validate(G, GraphTools::randomNodes(G, numberNodesToEliminate(G, 0.7)));
+    validate(G, GraphTools::randomNodes(G, numberNodesToEliminate(G, 0.9)));
 }
 
+TEST_F(KronReductionGTest, testLesmis) {
+    const Graph G = reader.read("input/lesmis.graph");
+    validate(G, GraphTools::randomNodes(G, numberNodesToEliminate(G, 0.1)));
+    validate(G, GraphTools::randomNodes(G, numberNodesToEliminate(G, 0.3)));
+    validate(G, GraphTools::randomNodes(G, numberNodesToEliminate(G, 0.5)));
+    validate(G, GraphTools::randomNodes(G, numberNodesToEliminate(G, 0.7)));
+    validate(G, GraphTools::randomNodes(G, numberNodesToEliminate(G, 0.9)));
+}
 } // namespace NetworKit
