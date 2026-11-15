@@ -1,7 +1,4 @@
 #include <stdexcept>
-#include <vector>
-#include <Eigen/SparseCholesky>
-#include <networkit/auxiliary/Timer.hpp>
 #include <networkit/coarsening/KronReduction.hpp>
 
 namespace NetworKit {
@@ -9,8 +6,9 @@ KronReduction::KronReduction(const Graph &G, std::vector<node> nodesToEliminate)
     : Algorithm(), originalGraph(&G), originalGraphLaplacian(G),
       nodesToEliminate(std::move(nodesToEliminate)),
       numberRemainingNodes(G.numberOfNodes() - this->nodesToEliminate.size()) {
+
     validateInput();
-    eliminateNodes.resize(originalGraph->upperNodeIdBound(), false);
+    setMemberEliminateNodes();
 }
 
 void KronReduction::validateInput() {
@@ -22,6 +20,19 @@ void KronReduction::validateInput() {
     if (nodesToEliminate.size() == 0)
         throw std::runtime_error(
             "KronReduction: number of nodes to eliminate must be greater than zero.");
+}
+
+void KronReduction::setMemberEliminateNodes() {
+    eliminateNodes.resize(originalGraph->upperNodeIdBound(), false);
+    for (node v : nodesToEliminate) {
+        if (!originalGraph->hasNode(v)) {
+            throw std::runtime_error("KronReduction: node does not exist.");
+        }
+        if (eliminateNodes[v]) {
+            throw std::runtime_error("KronReduction: duplicate node.");
+        }
+        eliminateNodes[v] = true;
+    }
 }
 
 void KronReduction::run() {
@@ -47,29 +58,17 @@ void KronReduction::graphToLaplacian() {
 }
 
 void KronReduction::nodeToRowMapping() {
-    setMemberEliminateNodes();
-
     index rowRemaining = 0;
     index rowEliminated = numberRemainingNodes;
 
+    // Nodes that remain in the reduced graph are mapped to the first rows of the Laplacian matrix,
+    // while nodes that are eliminated are mapped to the last rows of the Laplacian matrix.
     originalGraph->forNodes([&](node v) {
         index &row = eliminateNodes[v] ? rowEliminated : rowRemaining;
         originalGraphLaplacian.nodeToRow[v] = row;
         originalGraphLaplacian.rowToNode[row] = v;
         row++;
     });
-}
-
-void KronReduction::setMemberEliminateNodes() {
-    for (node v : this->nodesToEliminate) {
-        if (!originalGraph->hasNode(v)) {
-            throw std::runtime_error("KronReduction: node does not exist.");
-        }
-        if (eliminateNodes[v]) {
-            throw std::runtime_error("KronReduction: duplicate node.");
-        }
-        eliminateNodes[v] = true;
-    }
 }
 
 void KronReduction::setTripletList(std::vector<Eigen::Triplet<double>> &tripletList) {
@@ -90,7 +89,7 @@ void KronReduction::storeOffDiagonal(std::vector<Eigen::Triplet<double>> &triple
     originalGraph->forNeighborsOf(u, [&](node v, edgeweight w) {
         if (u != v) {
             tripletList.emplace_back(originalGraphLaplacian.nodeToRow[u],
-                                 originalGraphLaplacian.nodeToRow[v], -w);
+                                     originalGraphLaplacian.nodeToRow[v], -w);
         }
     });
 }
@@ -112,14 +111,14 @@ void KronReduction::calculateReducedLaplacian() {
     SpMat Q_abX = Q_ba.transpose() * X;
     reducedGraphLaplacian.Q = Q_aa - Q_abX;
 
-    setNodeRowMapping();
+    setNodeRowMappingQred();
 
     calculateReducedLaplacianTimer.stop();
 
     storeMemoryUsage(Q_abX, X, solver);
 }
 
-void KronReduction::setNodeRowMapping() {
+void KronReduction::setNodeRowMappingQred() {
     reducedGraphLaplacian.rowToNode.assign(originalGraphLaplacian.rowToNode.begin(),
                                            originalGraphLaplacian.rowToNode.begin()
                                                + numberRemainingNodes);
@@ -130,18 +129,26 @@ void KronReduction::setNodeRowMapping() {
 }
 
 void KronReduction::storeMemoryUsage(const SpMat &Q_abX, const SpMat &X, const Solver &solver) {
-    memoryUsage.Q_bytes = sparseBytes(originalGraphLaplacian.Q);
-    memoryUsage.Qreduced_bytes = sparseBytes(reducedGraphLaplacian.Q);
-    memoryUsage.X_bytes = sparseBytes(X);
-    memoryUsage.Q_abX_bytes = sparseBytes(Q_abX);
-    memoryUsage.L_bytes = sparseBytes(solver.matrixL().nestedExpression());
-    memoryUsage.D_bytes = nodesToEliminate.size() * sizeof(SpMat::Scalar);
-    memoryUsage.permutation_bytes = (solver.permutationP().size() + solver.permutationPinv().size())
-                                    * sizeof(SpMat::StorageIndex);
-    memoryUsage.eliminationTree_bytes = 2 * solver.cols() * sizeof(SpMat::StorageIndex);
-    memoryUsage.node_to_row_bytes = originalGraphLaplacian.nodeToRow.capacity() * sizeof(index);
-    memoryUsage.g_row_to_node_bytes = originalGraphLaplacian.rowToNode.capacity() * sizeof(node);
-    memoryUsage.gred_row_to_node_bytes = reducedGraphLaplacian.rowToNode.capacity() * sizeof(node);
+    // memory usage of the original graph Laplacian with node-row mapping
+    memoryUsage.laplacianBytes = sparseBytes(originalGraphLaplacian.Q);
+    memoryUsage.nodeToRowBytes = originalGraphLaplacian.nodeToRow.capacity() * sizeof(index);
+    memoryUsage.rowToNodeBytes = originalGraphLaplacian.rowToNode.capacity() * sizeof(node);
+
+    // memory usage of the Cholesky factorization
+    memoryUsage.choleskyFactorBytes = sparseBytes(solver.matrixL().nestedExpression());
+    memoryUsage.choleskyDiagonalBytes = solver.vectorD().size() * sizeof(SpMat::Scalar);
+    memoryUsage.permutationBytes = (solver.permutationP().size() + solver.permutationPinv().size())
+                                   * sizeof(SpMat::StorageIndex);
+    memoryUsage.eliminationTreeBytes = 2 * solver.cols() * sizeof(SpMat::StorageIndex);
+
+    // memory usage of intermediate results during the Schur complement computation
+    memoryUsage.solvedBlockBytes = sparseBytes(X);
+    memoryUsage.schurCorrectionBytes = sparseBytes(Q_abX);
+
+    // memory usage of the reduced graph Laplacian with node-row mapping
+    memoryUsage.reducedLaplacianBytes = sparseBytes(reducedGraphLaplacian.Q);
+    memoryUsage.reducedNodeToRowBytes = reducedGraphLaplacian.nodeToRow.capacity() * sizeof(index);
+    memoryUsage.reducedRowToNodeBytes = reducedGraphLaplacian.rowToNode.capacity() * sizeof(node);
 }
 
 std::size_t KronReduction::sparseBytes(const SpMat &mat) {
@@ -169,15 +176,17 @@ void KronReduction::eliminateNodesFromGraph() {
 }
 
 void KronReduction::addEdgeToReducedGraph() {
+    const Eigen::VectorXd rowSums =
+        reducedGraphLaplacian.Q * Eigen::VectorXd::Ones(reducedGraphLaplacian.Q.cols());
     for (Eigen::Index k = 0; k < reducedGraphLaplacian.Q.outerSize(); ++k) {
         for (SpMat::InnerIterator it(reducedGraphLaplacian.Q, k); it; ++it) {
             Eigen::Index i = it.row();
             Eigen::Index j = it.col();
-            if (i == j && !approxZero(reducedGraphLaplacian.Q, i)) {
+            if (i == j && rowSums(i) > selfLoopTolerance * it.value()) {
                 reducedGraph.addEdge(reducedGraphLaplacian.rowToNode[i],
-                                     reducedGraphLaplacian.rowToNode[i], reducedGraphLaplacian.Q.row(i).sum(), false);
-            }
-            if (i > j) {
+                                     reducedGraphLaplacian.rowToNode[i],
+                                     reducedGraphLaplacian.Q.row(i).sum(), false);
+            } else if (i > j) {
                 reducedGraph.addEdge(reducedGraphLaplacian.rowToNode[i],
                                      reducedGraphLaplacian.rowToNode[j], -it.value(), false);
             }
@@ -185,15 +194,11 @@ void KronReduction::addEdgeToReducedGraph() {
     }
 }
 
-bool KronReduction::approxZero(SpMat &L, index row) {
-    return std::abs(L.row(row).sum()) < 1e-12;
-}
-
 count KronReduction::getFillIn() const {
     assureFinished();
     count originalEdges = 0;
     originalGraph->forEdges([&](node u, node v) {
-        if (u != v && !eliminateNodes[u] && !eliminateNodes[v]) {
+        if (!eliminateNodes[u] && !eliminateNodes[v]) {
             originalEdges++;
         }
     });
@@ -211,7 +216,7 @@ int64_t KronReduction::getEdgeDifference() const {
            - static_cast<int64_t>(originalGraph->numberOfEdges());
 }
 
-double KronReduction::getWholeRunTime() const {
+double KronReduction::getTotalRunTime() const {
     assureFinished();
     return (graphToLaplacianTimer.elapsedNanoseconds()
             + calculateReducedLaplacianTimer.elapsedNanoseconds()
@@ -256,19 +261,17 @@ const MemoryUsage &KronReduction::getMemoryUsage() const {
 
 std::size_t KronReduction::getPeakMemoryUsage() const {
     assureFinished();
-    return memoryUsage.Q_bytes + memoryUsage.L_bytes + memoryUsage.D_bytes
-           + memoryUsage.permutation_bytes + memoryUsage.X_bytes + memoryUsage.Q_abX_bytes
-           + memoryUsage.eliminationTree_bytes;
+    return memoryUsage.laplacianBytes + memoryUsage.nodeToRowBytes + memoryUsage.rowToNodeBytes
+           + memoryUsage.choleskyFactorBytes + memoryUsage.choleskyDiagonalBytes
+           + memoryUsage.permutationBytes + memoryUsage.eliminationTreeBytes
+           + memoryUsage.solvedBlockBytes + memoryUsage.schurCorrectionBytes
+           + memoryUsage.reducedLaplacianBytes + memoryUsage.reducedNodeToRowBytes
+           + memoryUsage.reducedRowToNodeBytes;
 }
 
-double KronReduction::getMemoryRatio() const {
+double KronReduction::getReducedToOriginalLaplacianMemoryRatio() const {
     assureFinished();
-    return static_cast<double>(getPeakMemoryUsage()) / memoryUsage.Q_bytes;
-}
-
-double KronReduction::getMemoryRatioQ_Qreduced() const {
-    assureFinished();
-    return static_cast<double>(memoryUsage.Qreduced_bytes) / memoryUsage.Q_bytes;
+    return static_cast<double>(memoryUsage.reducedLaplacianBytes) / memoryUsage.laplacianBytes;
 }
 
 } // namespace NetworKit
