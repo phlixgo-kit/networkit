@@ -88,6 +88,7 @@ private:
     void matrixToGraph();
     void eliminateNodesFromGraph();
     void addEdgeToReducedGraph();
+    bool approxZero(SpMat &L, index row);
 
     static std::size_t sparseBytes(const SpMat& mat);
 

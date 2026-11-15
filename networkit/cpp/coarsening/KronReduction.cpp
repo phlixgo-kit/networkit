@@ -1,11 +1,14 @@
-#include <networkit/coarsening/KronReduction.hpp>
-#include <networkit/auxiliary/Timer.hpp>
-#include <Eigen/SparseCholesky>
-#include <vector>
 #include <stdexcept>
+#include <vector>
+#include <Eigen/SparseCholesky>
+#include <networkit/auxiliary/Timer.hpp>
+#include <networkit/coarsening/KronReduction.hpp>
 
 namespace NetworKit {
-KronReduction::KronReduction(const Graph &G, std::vector<node> nodesToEliminate) : Algorithm(), originalGraph(&G), originalGraphLaplacian(G), nodesToEliminate(std::move(nodesToEliminate)), numberRemainingNodes(G.numberOfNodes() - this->nodesToEliminate.size()) {
+KronReduction::KronReduction(const Graph &G, std::vector<node> nodesToEliminate)
+    : Algorithm(), originalGraph(&G), originalGraphLaplacian(G),
+      nodesToEliminate(std::move(nodesToEliminate)),
+      numberRemainingNodes(G.numberOfNodes() - this->nodesToEliminate.size()) {
     validateInput();
     eliminateNodes.resize(originalGraph->upperNodeIdBound(), false);
 }
@@ -13,17 +16,18 @@ KronReduction::KronReduction(const Graph &G, std::vector<node> nodesToEliminate)
 void KronReduction::validateInput() {
     if (originalGraph->isDirected())
         throw std::runtime_error("KronReduction: Only defined for undirected graphs.");
-    if (originalGraph->numberOfSelfLoops() > 0)
-        throw std::runtime_error("KronReduction: graph must not contain self-loops.");
     if (originalGraph->numberOfNodes() <= nodesToEliminate.size())
-        throw std::runtime_error("KronReduction: number of nodes to eliminate must be smaller than the number of nodes in the graph.");
+        throw std::runtime_error("KronReduction: number of nodes to eliminate must be smaller than "
+                                 "the number of nodes in the graph.");
     if (nodesToEliminate.size() == 0)
-        throw std::runtime_error("KronReduction: number of nodes to eliminate must be greater than zero.");
+        throw std::runtime_error(
+            "KronReduction: number of nodes to eliminate must be greater than zero.");
 }
 
 void KronReduction::run() {
     if (hasRun)
-        throw std::runtime_error("KronReduction: run() may only be called once; create a new object.");
+        throw std::runtime_error(
+            "KronReduction: run() may only be called once; create a new object.");
     graphToLaplacian();
     calculateReducedLaplacian();
     matrixToGraph();
@@ -34,7 +38,7 @@ void KronReduction::graphToLaplacian() {
     graphToLaplacianTimer.start();
 
     nodeToRowMapping();
-    
+
     std::vector<Eigen::Triplet<double>> tripletList;
     setTripletList(tripletList);
     originalGraphLaplacian.Q.setFromTriplets(tripletList.begin(), tripletList.end());
@@ -49,7 +53,7 @@ void KronReduction::nodeToRowMapping() {
     index rowEliminated = numberRemainingNodes;
 
     originalGraph->forNodes([&](node v) {
-        index& row = eliminateNodes[v] ? rowEliminated : rowRemaining;
+        index &row = eliminateNodes[v] ? rowEliminated : rowRemaining;
         originalGraphLaplacian.nodeToRow[v] = row;
         originalGraphLaplacian.rowToNode[row] = v;
         row++;
@@ -68,7 +72,7 @@ void KronReduction::setMemberEliminateNodes() {
     }
 }
 
-void KronReduction::setTripletList(std::vector<Eigen::Triplet<double>>& tripletList) {
+void KronReduction::setTripletList(std::vector<Eigen::Triplet<double>> &tripletList) {
     tripletList.reserve(originalGraph->numberOfNodes() + 2 * originalGraph->numberOfEdges());
 
     originalGraph->forNodes([&](node u) {
@@ -77,19 +81,23 @@ void KronReduction::setTripletList(std::vector<Eigen::Triplet<double>>& tripletL
     });
 }
 
-void KronReduction::storeDiagonal(std::vector<Eigen::Triplet<double>>& tripletList, node u) {
-    tripletList.emplace_back(originalGraphLaplacian.nodeToRow[u], originalGraphLaplacian.nodeToRow[u], originalGraph->weightedDegree(u));
+void KronReduction::storeDiagonal(std::vector<Eigen::Triplet<double>> &tripletList, node u) {
+    tripletList.emplace_back(originalGraphLaplacian.nodeToRow[u],
+                             originalGraphLaplacian.nodeToRow[u], originalGraph->weightedDegree(u));
 }
 
-void KronReduction::storeOffDiagonal(std::vector<Eigen::Triplet<double>>& tripletList, node u) {
+void KronReduction::storeOffDiagonal(std::vector<Eigen::Triplet<double>> &tripletList, node u) {
     originalGraph->forNeighborsOf(u, [&](node v, edgeweight w) {
-        tripletList.emplace_back(originalGraphLaplacian.nodeToRow[u], originalGraphLaplacian.nodeToRow[v], -w);
+        if (u != v) {
+            tripletList.emplace_back(originalGraphLaplacian.nodeToRow[u],
+                                 originalGraphLaplacian.nodeToRow[v], -w);
+        }
     });
 }
 
 void KronReduction::calculateReducedLaplacian() {
     calculateReducedLaplacianTimer.start();
-    const auto& Q = originalGraphLaplacian.Q;
+    const auto &Q = originalGraphLaplacian.Q;
     auto Q_aa = Q.topLeftCorner(numberRemainingNodes, numberRemainingNodes);
     auto Q_ba = Q.bottomLeftCorner(nodesToEliminate.size(), numberRemainingNodes);
     auto Q_bb = Q.bottomRightCorner(nodesToEliminate.size(), nodesToEliminate.size());
@@ -108,34 +116,38 @@ void KronReduction::calculateReducedLaplacian() {
 
     calculateReducedLaplacianTimer.stop();
 
-    storeMemoryUsage(Q_abX, X, solver);    
+    storeMemoryUsage(Q_abX, X, solver);
 }
 
 void KronReduction::setNodeRowMapping() {
-    reducedGraphLaplacian.rowToNode.assign(originalGraphLaplacian.rowToNode.begin(), originalGraphLaplacian.rowToNode.begin() + numberRemainingNodes);
+    reducedGraphLaplacian.rowToNode.assign(originalGraphLaplacian.rowToNode.begin(),
+                                           originalGraphLaplacian.rowToNode.begin()
+                                               + numberRemainingNodes);
     reducedGraphLaplacian.nodeToRow = originalGraphLaplacian.nodeToRow;
     for (node v : nodesToEliminate) {
         reducedGraphLaplacian.nodeToRow[v] = none;
     }
 }
 
-void KronReduction::storeMemoryUsage(const SpMat& Q_abX, const SpMat& X, const Solver& solver) {
+void KronReduction::storeMemoryUsage(const SpMat &Q_abX, const SpMat &X, const Solver &solver) {
     memoryUsage.Q_bytes = sparseBytes(originalGraphLaplacian.Q);
     memoryUsage.Qreduced_bytes = sparseBytes(reducedGraphLaplacian.Q);
     memoryUsage.X_bytes = sparseBytes(X);
     memoryUsage.Q_abX_bytes = sparseBytes(Q_abX);
     memoryUsage.L_bytes = sparseBytes(solver.matrixL().nestedExpression());
     memoryUsage.D_bytes = nodesToEliminate.size() * sizeof(SpMat::Scalar);
-    memoryUsage.permutation_bytes = (solver.permutationP().size() + solver.permutationPinv().size())* sizeof(SpMat::StorageIndex);
+    memoryUsage.permutation_bytes = (solver.permutationP().size() + solver.permutationPinv().size())
+                                    * sizeof(SpMat::StorageIndex);
     memoryUsage.eliminationTree_bytes = 2 * solver.cols() * sizeof(SpMat::StorageIndex);
     memoryUsage.node_to_row_bytes = originalGraphLaplacian.nodeToRow.capacity() * sizeof(index);
     memoryUsage.g_row_to_node_bytes = originalGraphLaplacian.rowToNode.capacity() * sizeof(node);
     memoryUsage.gred_row_to_node_bytes = reducedGraphLaplacian.rowToNode.capacity() * sizeof(node);
 }
 
-std::size_t KronReduction::sparseBytes(const SpMat& mat) {
+std::size_t KronReduction::sparseBytes(const SpMat &mat) {
     using idx = SpMat::StorageIndex;
-    return mat.nonZeros() * (sizeof(SpMat::Scalar) + sizeof(idx)) + (mat.outerSize() + 1) * sizeof(idx);
+    return mat.nonZeros() * (sizeof(SpMat::Scalar) + sizeof(idx))
+           + (mat.outerSize() + 1) * sizeof(idx);
 }
 
 void KronReduction::matrixToGraph() {
@@ -144,7 +156,7 @@ void KronReduction::matrixToGraph() {
     reducedGraph = Graph(originalGraph->upperNodeIdBound(), true, false, false);
     eliminateNodesFromGraph();
     addEdgeToReducedGraph();
-    
+
     matrixToGraphTimer.stop();
 }
 
@@ -161,13 +173,20 @@ void KronReduction::addEdgeToReducedGraph() {
         for (SpMat::InnerIterator it(reducedGraphLaplacian.Q, k); it; ++it) {
             Eigen::Index i = it.row();
             Eigen::Index j = it.col();
-            if (i == j) { continue; }
-
+            if (i == j && !approxZero(reducedGraphLaplacian.Q, i)) {
+                reducedGraph.addEdge(reducedGraphLaplacian.rowToNode[i],
+                                     reducedGraphLaplacian.rowToNode[i], reducedGraphLaplacian.Q.row(i).sum(), false);
+            }
             if (i > j) {
-                reducedGraph.addEdge(reducedGraphLaplacian.rowToNode[i], reducedGraphLaplacian.rowToNode[j], -it.value(), false);
+                reducedGraph.addEdge(reducedGraphLaplacian.rowToNode[i],
+                                     reducedGraphLaplacian.rowToNode[j], -it.value(), false);
             }
         }
     }
+}
+
+bool KronReduction::approxZero(SpMat &L, index row) {
+    return std::abs(L.row(row).sum()) < 1e-12;
 }
 
 count KronReduction::getFillIn() const {
@@ -186,15 +205,18 @@ double KronReduction::getEdgeRatio() const {
     return static_cast<double>(reducedGraph.numberOfEdges()) / originalGraph->numberOfEdges();
 }
 
-
 int64_t KronReduction::getEdgeDifference() const {
     assureFinished();
-    return static_cast<int64_t>(reducedGraph.numberOfEdges()) - static_cast<int64_t>(originalGraph->numberOfEdges());
+    return static_cast<int64_t>(reducedGraph.numberOfEdges())
+           - static_cast<int64_t>(originalGraph->numberOfEdges());
 }
 
 double KronReduction::getWholeRunTime() const {
     assureFinished();
-    return (graphToLaplacianTimer.elapsedNanoseconds() + calculateReducedLaplacianTimer.elapsedNanoseconds() + matrixToGraphTimer.elapsedNanoseconds()) / 1e9;
+    return (graphToLaplacianTimer.elapsedNanoseconds()
+            + calculateReducedLaplacianTimer.elapsedNanoseconds()
+            + matrixToGraphTimer.elapsedNanoseconds())
+           / 1e9;
 }
 
 double KronReduction::getGraphToLaplacianTime() const {
@@ -227,14 +249,16 @@ const Graph &KronReduction::getReducedGraph() const {
     return reducedGraph;
 }
 
-const MemoryUsage& KronReduction::getMemoryUsage() const {
+const MemoryUsage &KronReduction::getMemoryUsage() const {
     assureFinished();
     return memoryUsage;
 }
 
 std::size_t KronReduction::getPeakMemoryUsage() const {
     assureFinished();
-    return memoryUsage.Q_bytes + memoryUsage.L_bytes + memoryUsage.D_bytes + memoryUsage.permutation_bytes + memoryUsage.X_bytes + memoryUsage.Q_abX_bytes + memoryUsage.eliminationTree_bytes;
+    return memoryUsage.Q_bytes + memoryUsage.L_bytes + memoryUsage.D_bytes
+           + memoryUsage.permutation_bytes + memoryUsage.X_bytes + memoryUsage.Q_abX_bytes
+           + memoryUsage.eliminationTree_bytes;
 }
 
 double KronReduction::getMemoryRatio() const {
