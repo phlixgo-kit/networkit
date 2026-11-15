@@ -211,5 +211,6 @@ private:
     Aux::Timer calculateReducedLaplacianTimer; ///< Time for computing the Schur complement.
     Aux::Timer matrixToGraphTimer; ///< Time for converting the reduced Laplacian back to a graph.
     MemoryUsage memoryUsage; ///< Memory usage of the individual data structures (see MemoryUsage).
+};
 } // namespace NetworKit
 #endif
