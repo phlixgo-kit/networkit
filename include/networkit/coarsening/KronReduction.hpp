@@ -188,6 +188,7 @@ private:
     void storeDiagonal(std::vector<Eigen::Triplet<double>> &tripletList, node u);
     void storeOffDiagonal(std::vector<Eigen::Triplet<double>> &tripletList, node u);
     void calculateReducedLaplacian();
+    SpMat calculateIsolatedComponentShift();
     void setNodeRowMappingQred();
     void storeMemoryUsage(const SpMat &Q_abX, const SpMat &X, const Solver &solver);
     void matrixToGraph();

@@ -1,5 +1,6 @@
 #include <stdexcept>
 #include <networkit/coarsening/KronReduction.hpp>
+#include <networkit/components/ConnectedComponents.hpp>
 
 namespace NetworKit {
 KronReduction::KronReduction(const Graph &G, std::vector<node> nodesToEliminate)
@@ -101,8 +102,11 @@ void KronReduction::calculateReducedLaplacian() {
     auto Q_ba = Q.bottomLeftCorner(nodesToEliminate.size(), numberRemainingNodes);
     auto Q_bb = Q.bottomRightCorner(nodesToEliminate.size(), nodesToEliminate.size());
 
+    SpMat isolatedComponentShift =
+        calculateIsolatedComponentShift(); // Add a shift to the diagonal of Q_bb to handle isolated
+                                           // eliminated components to prevent singularity of Q_bb
     Solver solver;
-    solver.compute(Q_bb);
+    solver.compute(Q_bb + isolatedComponentShift);
     if (solver.info() != Eigen::Success) {
         throw std::runtime_error("KronReduction: Q_bb is singular");
     }
@@ -116,6 +120,34 @@ void KronReduction::calculateReducedLaplacian() {
     calculateReducedLaplacianTimer.stop();
 
     storeMemoryUsage(Q_abX, X, solver);
+}
+
+SpMat KronReduction::calculateIsolatedComponentShift() {
+    ConnectedComponents cc(*originalGraph);
+    cc.run();
+    SpMat isolatedComponentShift = SpMat(nodesToEliminate.size(), nodesToEliminate.size());
+    std::vector<node> nodesToDelete;
+    if (cc.numberOfComponents() == 1) {
+        return isolatedComponentShift;
+    } else {
+        for (std::vector<node> &component : cc.getComponents()) {
+            bool eliminateComponent = true;
+            for (node u : component) {
+                if (!eliminateNodes[u]) {
+                    eliminateComponent = false;
+                    break;
+                }
+            }
+            if (eliminateComponent) {
+                nodesToDelete.insert(nodesToDelete.end(), component.begin(), component.end());
+            }
+        }
+    }
+    for (node u : nodesToDelete) {
+        index idx = originalGraphLaplacian.nodeToRow[u] - numberRemainingNodes;
+        isolatedComponentShift.coeffRef(idx, idx) = 1;
+    }
+    return isolatedComponentShift;
 }
 
 void KronReduction::setNodeRowMappingQred() {
