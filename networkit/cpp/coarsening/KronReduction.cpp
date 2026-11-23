@@ -1,6 +1,5 @@
 #include <stdexcept>
 #include <networkit/coarsening/KronReduction.hpp>
-#include <networkit/components/ConnectedComponents.hpp>
 
 namespace NetworKit {
 KronReduction::KronReduction(const Graph &G, std::vector<node> nodesToEliminate)
@@ -12,7 +11,7 @@ KronReduction::KronReduction(const Graph &G, std::vector<node> nodesToEliminate)
     setMemberEliminateNodes();
 }
 
-void KronReduction::validateInput() {
+void KronReduction::validateInput() const {
     if (originalGraph->isDirected())
         throw std::runtime_error("KronReduction: Only defined for undirected graphs.");
     if (originalGraph->numberOfNodes() <= nodesToEliminate.size())
@@ -72,7 +71,7 @@ void KronReduction::nodeToRowMapping() {
     });
 }
 
-void KronReduction::setTripletList(std::vector<Eigen::Triplet<double>> &tripletList) {
+void KronReduction::setTripletList(std::vector<Eigen::Triplet<double>> &tripletList) const {
     tripletList.reserve(originalGraph->numberOfNodes() + 2 * originalGraph->numberOfEdges());
 
     originalGraph->forNodes([&](node u) {
@@ -81,12 +80,13 @@ void KronReduction::setTripletList(std::vector<Eigen::Triplet<double>> &tripletL
     });
 }
 
-void KronReduction::storeDiagonal(std::vector<Eigen::Triplet<double>> &tripletList, node u) {
+void KronReduction::storeDiagonal(std::vector<Eigen::Triplet<double>> &tripletList, node u) const {
     tripletList.emplace_back(originalGraphLaplacian.nodeToRow[u],
                              originalGraphLaplacian.nodeToRow[u], originalGraph->weightedDegree(u));
 }
 
-void KronReduction::storeOffDiagonal(std::vector<Eigen::Triplet<double>> &tripletList, node u) {
+void KronReduction::storeOffDiagonal(std::vector<Eigen::Triplet<double>> &tripletList,
+                                     node u) const {
     originalGraph->forNeighborsOf(u, [&](node v, edgeweight w) {
         if (u != v) {
             tripletList.emplace_back(originalGraphLaplacian.nodeToRow[u],
@@ -97,6 +97,7 @@ void KronReduction::storeOffDiagonal(std::vector<Eigen::Triplet<double>> &triple
 
 void KronReduction::calculateReducedLaplacian() {
     calculateReducedLaplacianTimer.start();
+
     const auto &Q = originalGraphLaplacian.Q;
     auto Q_aa = Q.topLeftCorner(numberRemainingNodes, numberRemainingNodes);
     auto Q_ba = Q.bottomLeftCorner(nodesToEliminate.size(), numberRemainingNodes);
@@ -122,7 +123,7 @@ void KronReduction::calculateReducedLaplacian() {
     storeMemoryUsage(Q_abX, X, solver);
 }
 
-SpMat KronReduction::calculateIsolatedComponentShift() {
+SpMat KronReduction::calculateIsolatedComponentShift() const {
     ConnectedComponents cc(*originalGraph);
     cc.run();
     SpMat isolatedComponentShift = SpMat(nodesToEliminate.size(), nodesToEliminate.size());
@@ -130,24 +131,35 @@ SpMat KronReduction::calculateIsolatedComponentShift() {
     if (cc.numberOfComponents() == 1) {
         return isolatedComponentShift;
     } else {
-        for (std::vector<node> &component : cc.getComponents()) {
-            bool eliminateComponent = true;
-            for (node u : component) {
-                if (!eliminateNodes[u]) {
-                    eliminateComponent = false;
-                    break;
-                }
-            }
-            if (eliminateComponent) {
-                nodesToDelete.insert(nodesToDelete.end(), component.begin(), component.end());
-            }
-        }
+        nodesToDelete = getNodesInDeletedComponents(cc);
     }
     for (node u : nodesToDelete) {
-        index idx = originalGraphLaplacian.nodeToRow[u] - numberRemainingNodes;
+        index idx = gobalToLocalIndex(u);
         isolatedComponentShift.coeffRef(idx, idx) = 1;
     }
     return isolatedComponentShift;
+}
+
+std::vector<node> KronReduction::getNodesInDeletedComponents(ConnectedComponents &cc) const {
+    std::vector<node> nodes;
+    for (const auto &component : cc.getComponents()) {
+        bool eliminateComponent = true;
+        for (node u : component) {
+            if (!eliminateNodes[u]) {
+                eliminateComponent = false;
+                break;
+            }
+        }
+        if (eliminateComponent) {
+            nodes.insert(nodes.end(), component.begin(), component.end());
+        }
+    }
+    return nodes;
+}
+
+index KronReduction::gobalToLocalIndex(node u) const {
+    assert(originalGraphLaplacian.nodeToRow[u] >= numberRemainingNodes);
+    return originalGraphLaplacian.nodeToRow[u] - numberRemainingNodes;
 }
 
 void KronReduction::setNodeRowMappingQred() {
@@ -216,8 +228,7 @@ void KronReduction::addEdgeToReducedGraph() {
             Eigen::Index j = it.col();
             if (i == j && rowSums(i) > selfLoopTolerance * it.value()) {
                 reducedGraph.addEdge(reducedGraphLaplacian.rowToNode[i],
-                                     reducedGraphLaplacian.rowToNode[i],
-                                     reducedGraphLaplacian.Q.row(i).sum(), false);
+                                     reducedGraphLaplacian.rowToNode[i], rowSums(i), false);
             } else if (i > j) {
                 reducedGraph.addEdge(reducedGraphLaplacian.rowToNode[i],
                                      reducedGraphLaplacian.rowToNode[j], -it.value(), false);

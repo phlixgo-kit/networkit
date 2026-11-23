@@ -6,6 +6,7 @@
 #include <Eigen/SparseCholesky>
 #include <networkit/auxiliary/Timer.hpp>
 #include <networkit/base/Algorithm.hpp>
+#include <networkit/components/ConnectedComponents.hpp>
 #include <networkit/graph/Graph.hpp>
 
 namespace NetworKit {
@@ -180,15 +181,17 @@ public:
     double getReducedToOriginalLaplacianMemoryRatio() const;
 
 private:
-    void validateInput();
+    void validateInput() const;
     void setMemberEliminateNodes();
     void graphToLaplacian();
     void nodeToRowMapping();
-    void setTripletList(std::vector<Eigen::Triplet<double>> &tripletList);
-    void storeDiagonal(std::vector<Eigen::Triplet<double>> &tripletList, node u);
-    void storeOffDiagonal(std::vector<Eigen::Triplet<double>> &tripletList, node u);
+    void setTripletList(std::vector<Eigen::Triplet<double>> &tripletList) const;
+    void storeDiagonal(std::vector<Eigen::Triplet<double>> &tripletList, node u) const;
+    void storeOffDiagonal(std::vector<Eigen::Triplet<double>> &tripletList, node u) const;
     void calculateReducedLaplacian();
-    SpMat calculateIsolatedComponentShift();
+    SpMat calculateIsolatedComponentShift() const;
+    std::vector<node> getNodesInDeletedComponents(ConnectedComponents &cc) const;
+    index gobalToLocalIndex(node u) const;
     void setNodeRowMappingQred();
     void storeMemoryUsage(const SpMat &Q_abX, const SpMat &X, const Solver &solver);
     void matrixToGraph();
