@@ -4,7 +4,7 @@ namespace NetworKit {
 
 Elimination::Elimination(const Graph &G, std::vector<node> terminalNodes,
                          count numberNodesToEliminate)
-    : Algorithm(), G(&G), terminalNodes(terminalNodes), isTerimnalNode(G.upperNodeIdBound(), false),
+    : Algorithm(), G(&G), terminalNodes(terminalNodes), isTerminalNode(G.upperNodeIdBound(), false),
       isEliminated(G.upperNodeIdBound(), false),
       numberNodesToEliminate(std::move(numberNodesToEliminate)), timer() {
 
@@ -27,7 +27,7 @@ void Elimination::validateInput() const {
     }
     if (numberNodesToEliminate > G->numberOfNodes() - terminalNodes.size()) {
         throw std::runtime_error("Elimination: number of nodes to eliminate must be smaller than: "
-                                 << G->numberOfNodes() - terminalNodes.size());
+                                 + std::to_string(G->numberOfNodes() - terminalNodes.size()));
     }
 
     for (node v : terminalNodes) {

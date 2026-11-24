@@ -4,7 +4,7 @@ namespace NetworKit {
 AMDElimination::AMDElimination(const Graph &G, std::vector<node> terminalNodes,
                                count numberNodesToEliminate)
     : Elimination(G, std::move(terminalNodes), numberNodesToEliminate), uf(G.upperNodeIdBound()),
-      pq(G.upperNodeIdBound(), 0, static_cast<int64_t>(G.numberOfEdges())), timer(),
+      pq(G.upperNodeIdBound(), 0, static_cast<int64_t>(G.numberOfEdges())),
       nodeToComponent(G.upperNodeIdBound(), none),
       connectedComponents(G.numberOfNodes() - this->terminalNodes.size()) {
 
@@ -105,7 +105,7 @@ void AMDElimination::updatePriority(node v) {
     pq.changeKey(unionComponent.size(), v);
 }
 
-std::set<node> AMDElimination::unionNeighborComponents(node v) const {
+std::set<node> AMDElimination::unionNeighborComponents(node v) {
     std::set<node> unionSet;
     G->forNeighborsOf(v, [&](node k) {
         index idx = uf.find(k);

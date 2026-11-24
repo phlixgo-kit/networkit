@@ -6,7 +6,7 @@
 
 namespace NetworKit {
 
-class RandomElimination : public Elimination {
+class RandomElimination final : public Elimination {
 public:
     RandomElimination(const Graph &G, std::vector<node> terminalNodes,
                       count numberNodesToEliminate);
@@ -15,7 +15,7 @@ public:
 
 private:
     std::vector<node> getEliminationCandidates() const;
-    void selectRandom(std::vector<node> &candidateNodes);
+    void selectRandom(std::vector<node> candidateNodes);
 };
 
 } // namespace NetworKit

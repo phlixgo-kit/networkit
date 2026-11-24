@@ -8,7 +8,7 @@
 
 namespace NetworKit {
 
-class AMDElimination : public Elimination {
+class AMDElimination final : public Elimination {
 public:
     AMDElimination(const Graph &G, std::vector<node> terminalNodes, count numberNodesToEliminate);
 
@@ -26,7 +26,7 @@ private:
     void insertChildToParentComponent(node parent, node child);
     void insertNewComponent(node u, node v, std::set<node> &component);
     void updatePriority(node v);
-    std::set<node> unionNeighborComponents(node v) const;
+    std::set<node> unionNeighborComponents(node v);
 };
 
 } // namespace NetworKit

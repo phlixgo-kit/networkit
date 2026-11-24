@@ -1,5 +1,6 @@
 #include <functional>
 #include <queue>
+#include "../../elimination/test/TestGraphs.hpp"
 #include <Eigen/Dense>
 #include <gtest/gtest.h>
 #include <networkit/auxiliary/Random.hpp>
@@ -20,15 +21,13 @@ protected:
     std::vector<double> eliminationFractions = {0.1, 0.3, 0.5, 0.7, 0.9};
     const double tol = 1e-10;
 
-    size_t numberNodesToEliminate(const Graph &G, double fraction) const;
-    const Graph generateWeightedLoopyGraph(count n, double edgeProbability,
-                                           double selfLoopFraction) const;
-    const Eigen::MatrixXd createLaplacian(const Graph &G) const;
+    count numberNodesToEliminate(const Graph &G, double fraction) const;
+    Eigen::MatrixXd createLaplacian(const Graph &G) const;
     void reduceNodebyNode(Graph &G, const std::vector<node> &nodesToEliminate) const;
     void validateReducedGraphNodes(const Graph &expected, const Graph &computed) const;
     void validateReducedGraphEdges(const Graph &expected, const Graph &computed) const;
-    void expectLaplacianMatches(const GraphLaplacian &computed, const Eigen::MatrixXd &expected,
-                                const Graph &G) const;
+    void validateLaplacianMatches(const GraphLaplacian &computed, const Eigen::MatrixXd &expected,
+                                  const Graph &G) const;
     void validateNodeRowMappingGred(const GraphLaplacian &L, const Graph &G,
                                     const std::vector<bool> &eliminateNodes) const;
     void validateNodeRowMappingOrig(const GraphLaplacian &L, const Graph &G,
@@ -59,35 +58,18 @@ TEST_F(KronReductionGTest, testWeightedGraph) {
     }
 }
 
-TEST_F(KronReductionGTest, testLoopyGraph) {
+TEST_F(KronReductionGTest, testWeightedLoopyGraph) {
     Aux::Random::setSeed(42, false);
     for (count numNodes : {50, 100, 250}) {
         for (double fraction : eliminationFractions) {
-            const Graph G = generateWeightedLoopyGraph(numNodes, 0.2, 0.1);
+            const Graph G = TestGraphs::weightedLoopyGraph(numNodes, 0.2, 0.1);
             validateKronReduction(G,
                                   GraphTools::randomNodes(G, numberNodesToEliminate(G, fraction)));
         }
     }
 }
 
-const Graph KronReductionGTest::generateWeightedLoopyGraph(count n, double edgeProbability,
-                                                           double selfLoopFraction) const {
-    Graph G = ErdosRenyiGenerator(n, edgeProbability).generate();
-    G = ConnectedComponents::extractLargestConnectedComponent(G, true);
-    GraphTools::randomizeWeights(G, std::uniform_real_distribution<edgeweight>(1.0, 10.0));
-
-    count numSelfLoops = (count)(G.numberOfNodes() * selfLoopFraction);
-    for (node u : GraphTools::randomNodes(G, numSelfLoops)) {
-        G.addEdge(u, u, Aux::Random::real(1.0, 10.0));
-    }
-    return G;
-}
-
-size_t KronReductionGTest::numberNodesToEliminate(const Graph &G, double fraction) const {
-    return std::max(1, (int)(G.numberOfNodes() * fraction));
-}
-
-TEST_F(KronReductionGTest, testImpliedValues) {
+TEST_F(KronReductionGTest, testFillInAndEdgeMetricsSmallGraph) {
     Graph G = Graph(10);
     G.addEdge(0, 1);
     G.addEdge(0, 7);
@@ -108,21 +90,21 @@ TEST_F(KronReductionGTest, testImpliedValues) {
     KronReduction kr(G, {7, 8, 9});
     kr.run();
 
-    ASSERT_EQ(kr.getFillIn(), 6) << "Fill-in is not correct, expected 6, got " << kr.getFillIn();
-    ASSERT_EQ(kr.getEdgeRatio(), 13.0 / 15.0)
+    EXPECT_EQ(kr.getFillIn(), 6) << "Fill-in is not correct, expected 6, got " << kr.getFillIn();
+    EXPECT_DOUBLE_EQ(kr.getEdgeRatio(), 13.0 / 15.0)
         << "Edge ratio is not correct, expected 13/15, got " << kr.getEdgeRatio();
-    ASSERT_EQ(kr.getEdgeDifference(), -2)
+    EXPECT_EQ(kr.getEdgeDifference(), -2)
         << "Edge difference is not correct, expected -2, got " << kr.getEdgeDifference();
 }
 
 TEST_F(KronReductionGTest, testInvalidInput) {
     Graph G(1, true, true, false);
-    ASSERT_THROW(KronReduction kr(G, {0}), std::runtime_error);
+    EXPECT_THROW(KronReduction kr(G, {0}), std::runtime_error);
     G = Graph(4, true, false, false);
-    ASSERT_THROW(KronReduction kr(G, {0, 1, 2, 3}), std::runtime_error);
-    ASSERT_THROW(KronReduction kr(G, {0, 0}), std::runtime_error);
-    ASSERT_THROW(KronReduction kr(G, {}), std::runtime_error);
-    ASSERT_THROW(KronReduction kr(G, {4}), std::runtime_error);
+    EXPECT_THROW(KronReduction kr(G, {0, 1, 2, 3}), std::runtime_error);
+    EXPECT_THROW(KronReduction kr(G, {0, 0}), std::runtime_error);
+    EXPECT_THROW(KronReduction kr(G, {}), std::runtime_error);
+    EXPECT_THROW(KronReduction kr(G, {4}), std::runtime_error);
 }
 
 TEST_F(KronReductionGTest, testGraphWithIsolatedComponents) {
@@ -132,6 +114,10 @@ TEST_F(KronReductionGTest, testGraphWithIsolatedComponents) {
     ConnectedComponents cc(G);
     cc.run();
     validateKronReduction(G, cc.getComponents()[0]);
+}
+
+count KronReductionGTest::numberNodesToEliminate(const Graph &G, double fraction) const {
+    return std::max(static_cast<count>(1), static_cast<count>(G.numberOfNodes() * fraction));
 }
 
 void KronReductionGTest::validateKronReduction(const Graph &G,
@@ -156,33 +142,33 @@ void KronReductionGTest::validateKronReduction(const Graph &G,
 
     {
         SCOPED_TRACE("computed reduced Graph vs. expected reduced Graph");
-        ASSERT_NO_FATAL_FAILURE(validateReducedGraphNodes(expectedGred, computedGred));
-        ASSERT_NO_FATAL_FAILURE(validateReducedGraphEdges(expectedGred, computedGred));
-        ASSERT_NO_FATAL_FAILURE(validateExistingPath(G, computedGred, eliminateNodes));
+        EXPECT_NO_FATAL_FAILURE(validateReducedGraphNodes(expectedGred, computedGred));
+        EXPECT_NO_FATAL_FAILURE(validateReducedGraphEdges(expectedGred, computedGred));
+        EXPECT_NO_FATAL_FAILURE(validateExistingPath(G, computedGred, eliminateNodes));
     }
 
     {
         SCOPED_TRACE("computed Laplacian vs. expected Laplacian");
-        ASSERT_NO_FATAL_FAILURE(expectLaplacianMatches(originalLaplacian, createLaplacian(G), G));
-        ASSERT_NO_FATAL_FAILURE(
-            expectLaplacianMatches(reducedLaplacian, reducedExpectedLaplacian, expectedGred));
-        ASSERT_NO_FATAL_FAILURE(
+        EXPECT_NO_FATAL_FAILURE(validateLaplacianMatches(originalLaplacian, createLaplacian(G), G));
+        EXPECT_NO_FATAL_FAILURE(
+            validateLaplacianMatches(reducedLaplacian, reducedExpectedLaplacian, expectedGred));
+        EXPECT_NO_FATAL_FAILURE(
             validateNodeRowMappingOrig(originalLaplacian, G, numberRemainingNodes, eliminateNodes));
-        ASSERT_NO_FATAL_FAILURE(
+        EXPECT_NO_FATAL_FAILURE(
             validateNodeRowMappingGred(reducedLaplacian, expectedGred, eliminateNodes));
     }
 
     {
         SCOPED_TRACE("Laplacian invariants");
-        ASSERT_NO_FATAL_FAILURE(validateSymmetricLaplacian(originalLaplacian));
-        ASSERT_NO_FATAL_FAILURE(validateSymmetricLaplacian(reducedLaplacian));
-        ASSERT_NO_FATAL_FAILURE(validateRowSum(originalLaplacian, G));
-        ASSERT_NO_FATAL_FAILURE(validateRowSum(reducedLaplacian, computedGred));
+        EXPECT_NO_FATAL_FAILURE(validateSymmetricLaplacian(originalLaplacian));
+        EXPECT_NO_FATAL_FAILURE(validateSymmetricLaplacian(reducedLaplacian));
+        EXPECT_NO_FATAL_FAILURE(validateRowSum(originalLaplacian, G));
+        EXPECT_NO_FATAL_FAILURE(validateRowSum(reducedLaplacian, computedGred));
     }
 
     {
         SCOPED_TRACE("Potentials");
-        ASSERT_NO_FATAL_FAILURE(validateSamePotentials(reducedLaplacian, originalLaplacian,
+        EXPECT_NO_FATAL_FAILURE(validateSamePotentials(reducedLaplacian, originalLaplacian,
                                                        computedGred.numberOfSelfLoops() > 0));
     }
 }
@@ -220,7 +206,7 @@ void KronReductionGTest::reduceNodebyNode(Graph &G,
     }
 }
 
-const Eigen::MatrixXd KronReductionGTest::createLaplacian(const Graph &G) const {
+Eigen::MatrixXd KronReductionGTest::createLaplacian(const Graph &G) const {
     const count N = G.upperNodeIdBound();
     Eigen::MatrixXd L = Eigen::MatrixXd::Zero(N, N);
     G.forEdges([&](node u, node v, edgeweight w) {
@@ -238,16 +224,16 @@ const Eigen::MatrixXd KronReductionGTest::createLaplacian(const Graph &G) const 
 
 void KronReductionGTest::validateReducedGraphNodes(const Graph &expected,
                                                    const Graph &computed) const {
-    ASSERT_EQ(expected.numberOfNodes(), computed.numberOfNodes());
+    EXPECT_EQ(expected.numberOfNodes(), computed.numberOfNodes());
 
     expected.forNodes([&](node u) {
-        ASSERT_TRUE(computed.hasNode(u)) << "Node " << u << " is missing in the reduced graph";
+        EXPECT_TRUE(computed.hasNode(u)) << "Node " << u << " is missing in the reduced graph";
     });
 }
 
 void KronReductionGTest::validateReducedGraphEdges(const Graph &expected,
                                                    const Graph &computed) const {
-    ASSERT_EQ(expected.numberOfEdges(), computed.numberOfEdges());
+    EXPECT_EQ(expected.numberOfEdges(), computed.numberOfEdges());
 
     expected.forEdges([&](node u, node v, edgeweight ew) {
         EXPECT_TRUE(computed.hasEdge(u, v)) << "Edge (" << u << ", " << v << ") is missing";
@@ -283,21 +269,19 @@ void KronReductionGTest::validateExistingPath(const Graph &G, const Graph &Gred,
                 }
             });
         }
-        if (!visited[v]) {
-            FAIL() << "No path exists between nodes " << u << " and " << v
-                   << " in the reduced graph.";
-        }
+        EXPECT_TRUE(visited[v]) << "No path exists between nodes " << u << " and " << v
+                                << " in the original graph.";
     });
 }
 
-void KronReductionGTest::expectLaplacianMatches(const GraphLaplacian &computed,
-                                                const Eigen::MatrixXd &expected,
-                                                const Graph &G) const {
+void KronReductionGTest::validateLaplacianMatches(const GraphLaplacian &computed,
+                                                  const Eigen::MatrixXd &expected,
+                                                  const Graph &G) const {
     const Eigen::MatrixXd Q(computed.Q);
     G.forNodes([&](node u) {
         G.forNodes([&](node v) {
             EXPECT_NEAR(Q(computed.nodeToRow[u], computed.nodeToRow[v]), expected(u, v), tol)
-                << "Laplace-Eintrag (" << u << ", " << v << ")";
+                << "Laplace entry (" << u << ", " << v << ")";
         });
     });
 }
@@ -309,12 +293,12 @@ void KronReductionGTest::validateNodeRowMappingOrig(const GraphLaplacian &L, con
     index idx_eliminated_nodes = numberRemainingNodes;
     G.forNodes([&](node u) {
         if (eliminateNodes[u]) {
-            ASSERT_EQ(L.nodeToRow[u], idx_eliminated_nodes);
-            ASSERT_EQ(L.rowToNode[idx_eliminated_nodes], u);
+            EXPECT_EQ(L.nodeToRow[u], idx_eliminated_nodes);
+            EXPECT_EQ(L.rowToNode[idx_eliminated_nodes], u);
             idx_eliminated_nodes++;
         } else {
-            ASSERT_EQ(L.nodeToRow[u], idx_remaining_nodes);
-            ASSERT_EQ(L.rowToNode[idx_remaining_nodes], u);
+            EXPECT_EQ(L.nodeToRow[u], idx_remaining_nodes);
+            EXPECT_EQ(L.rowToNode[idx_remaining_nodes], u);
             idx_remaining_nodes++;
         }
     });
@@ -325,19 +309,19 @@ void KronReductionGTest::validateNodeRowMappingGred(const GraphLaplacian &L, con
     count eliminationCounter = 0;
     Gred.forNodes([&](node u) {
         if (L.nodeToRow[u] != u - eliminationCounter) {
-            ASSERT_TRUE(u > L.nodeToRow[u]);
+            EXPECT_TRUE(u > L.nodeToRow[u]);
             for (int i = L.nodeToRow[u] + eliminationCounter; i < u; ++i) {
-                ASSERT_TRUE(eliminateNodes[i]);
+                EXPECT_TRUE(eliminateNodes[i]);
                 eliminationCounter++;
             }
         }
-        ASSERT_TRUE(u == L.rowToNode[L.nodeToRow[u]])
+        EXPECT_TRUE(u == L.rowToNode[L.nodeToRow[u]])
             << "Row to  mapping is incorrect for node " << u;
     });
 }
 
 void KronReductionGTest::validateSymmetricLaplacian(const GraphLaplacian &L) const {
-    ASSERT_EQ(L.Q.rows(), L.Q.cols());
+    EXPECT_EQ(L.Q.rows(), L.Q.cols());
     const SpMat X = L.Q - SpMat(L.Q.transpose());
 
     double maxDiff = 0.0;
@@ -353,7 +337,7 @@ void KronReductionGTest::validateRowSum(const GraphLaplacian &L, const Graph &G)
     const Eigen::VectorXd x = L.Q * Eigen::VectorXd::Ones(L.Q.rows());
     for (Eigen::Index k = 0; k < x.size(); ++k) {
         if (G.hasEdge(L.rowToNode[k], L.rowToNode[k])) {
-            EXPECT_GT(x(k), 0.0) << "Row sum must be postive, because of a self-loop for row " << k
+            EXPECT_GT(x(k), 0.0) << "Row sum must be positive, because of a self-loop for row " << k
                                  << ". Row sum: " << x(k);
         } else {
             EXPECT_NEAR(x(k), 0.0, tol)

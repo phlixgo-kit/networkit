@@ -1,5 +1,5 @@
 #ifndef NETWORKIT_ELIMINATION_ELIMINATION_HPP_
-#define NETWORKIT_ELIMINATION_HPP_
+#define NETWORKIT_ELIMINATION_ELIMINATION_HPP_
 
 #include <networkit/base/Algorithm.hpp>
 #include <networkit/graph/Graph.hpp>
@@ -14,14 +14,14 @@ class Elimination : public Algorithm {
 public:
     Elimination(const Graph &G, std::vector<node> terminalNodes, count numberNodesToEliminate);
 
-    const std::vector<node>& Elimination::getNodesToEliminate() const {
+    const std::vector<node>& getNodesToEliminate() const {
         assureFinished();
         return nodesToEliminate;
     }
 
-    const double Elimination::getRunningTime() const {
+    const uint64_t getRunningTime() const {
         assureFinished();
-        return timer.elapsed();
+        return timer.elapsedMicroseconds();
     }
 
 protected:

@@ -36,7 +36,7 @@ std::vector<node> RandomElimination::getEliminationCandidates() const {
     return candidateNodes;
 }
 
-void RandomElimination::selectRandom(std::vector<node> &candidateNodes) {
+void RandomElimination::selectRandom(std::vector<node> candidateNodes) {
     std::shuffle(candidateNodes.begin(), candidateNodes.end(), Aux::Random::getURNG());
     candidateNodes.resize(numberNodesToEliminate);
     nodesToEliminate = std::move(candidateNodes);
