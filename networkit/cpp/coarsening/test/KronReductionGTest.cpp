@@ -11,6 +11,8 @@
 #include <networkit/graph/Graph.hpp>
 #include <networkit/graph/GraphTools.hpp>
 #include <networkit/io/METISGraphReader.hpp>
+#include <Eigen/LU>
+#include <Eigen/Eigenvalues>
 
 namespace NetworKit {
 
@@ -22,6 +24,7 @@ protected:
     const double tol = 1e-10;
 
     count numberNodesToEliminate(const Graph &G, double fraction) const;
+    void validateKronReduction(const Graph &G, const std::vector<node> &nodesToEliminate) const;
     Eigen::MatrixXd createLaplacian(const Graph &G) const;
     void reduceNodebyNode(Graph &G, const std::vector<node> &nodesToEliminate) const;
     void validateReducedGraphNodes(const Graph &expected, const Graph &computed) const;
@@ -39,7 +42,11 @@ protected:
                               const std::vector<bool> &eliminateNodes) const;
     void validateSamePotentials(const GraphLaplacian &Qred, const GraphLaplacian &Q,
                                 bool hasSelfLoops) const;
-    void validateKronReduction(const Graph &G, const std::vector<node> &nodesToEliminate) const;
+    void validateEffectiveResistancesPreserved(const GraphLaplacian &Q, const GraphLaplacian &Qred,
+                                               const Graph &originalGraph,
+                                               const Graph &reducedGraph) const;
+    Eigen::MatrixXd calculatePseudoInverse(const SpMat &Q, const Graph &G) const;
+    Eigen::MatrixXd calculatePseudoInverseEigenValueDecomposition(const SpMat &Q) const;
 };
 
 TEST_F(KronReductionGTest, testTinyGraph) {
@@ -167,9 +174,10 @@ void KronReductionGTest::validateKronReduction(const Graph &G,
     }
 
     {
-        SCOPED_TRACE("Potentials");
-        EXPECT_NO_FATAL_FAILURE(validateSamePotentials(reducedLaplacian, originalLaplacian,
-                                                       computedGred.numberOfSelfLoops() > 0));
+        SCOPED_TRACE("Effective resistances");
+        //EXPECT_NO_FATAL_FAILURE(validateSamePotentials(reducedLaplacian, originalLaplacian,
+        //                                               computedGred.numberOfSelfLoops() > 0));
+        EXPECT_NO_FATAL_FAILURE(validateEffectiveResistancesPreserved(originalLaplacian, reducedLaplacian, G, computedGred));
     }
 }
 
@@ -346,6 +354,67 @@ void KronReductionGTest::validateRowSum(const GraphLaplacian &L, const Graph &G)
     }
 }
 
+void KronReductionGTest::validateEffectiveResistancesPreserved(const GraphLaplacian &Q, const GraphLaplacian &Qred, const Graph &originalGraph, const Graph &reducedGraph) const {
+    Eigen::MatrixXd pseudoInverseQ = calculatePseudoInverse(Q.Q, originalGraph);
+    Eigen::MatrixXd pseudoInverseQred = calculatePseudoInverse(Qred.Q, reducedGraph);
+    ConnectedComponents cc(originalGraph);
+    cc.run();
+
+    auto resistance = [](const Eigen::MatrixXd &pseudoInverse, index u, index v) {
+            return pseudoInverse(u, u) + pseudoInverse(v, v) - 2 * pseudoInverse(u, v);
+    };
+
+    reducedGraph.forNodePairs([&](node u, node v) {
+        if (cc.componentOfNode(u) != cc.componentOfNode(v)) {
+            return;
+        }
+
+        double effectiveResistanceQ = resistance(pseudoInverseQ, Q.nodeToRow[u], Q.nodeToRow[v]);
+        double effectiveResistanceQred = resistance(pseudoInverseQred, Qred.nodeToRow[u], Qred.nodeToRow[v]);
+
+        EXPECT_NEAR(effectiveResistanceQ, effectiveResistanceQred, tol * effectiveResistanceQ)
+            << "Effective resistance does not match for nodes " << u << " and " << v
+            << ". Effective resistance in original graph: " << effectiveResistanceQ
+            << ", effective resistance in reduced graph: " << effectiveResistanceQred;
+    });
+
+}
+
+Eigen::MatrixXd KronReductionGTest::calculatePseudoInverse(const SpMat &Q, const Graph &G) const {
+    Eigen::FullPivLU<Eigen::MatrixXd> lu(Q);
+    lu.setThreshold(tol);
+    if (lu.isInvertible()) {
+        return lu.inverse();
+    } else {
+        ConnectedComponents cc(G);
+        cc.run();
+        count numComponents = cc.numberOfComponents();
+        if (numComponents == 1) {
+            Eigen::MatrixXd ones = Eigen::MatrixXd::Ones(Q.rows(), Q.cols());
+            return (Eigen::MatrixXd(Q) + (1.0 / Q.rows()) * ones).inverse() -
+                            (1.0 / Q.rows()) * ones;
+        } else {
+            return calculatePseudoInverseEigenValueDecomposition(Q);
+        }
+    }
+}
+
+Eigen::MatrixXd KronReductionGTest::calculatePseudoInverseEigenValueDecomposition(const SpMat &Q) const {
+    Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> eigenSolver((Eigen::MatrixXd(Q)));
+    Eigen::VectorXd eigenvalues = eigenSolver.eigenvalues();
+    Eigen::MatrixXd eigenvectors = eigenSolver.eigenvectors();
+
+    const double cutoff = tol * eigenvalues.cwiseAbs().maxCoeff();
+    Eigen::VectorXd filteredEigenValues = eigenvalues.unaryExpr([&](double val) {
+        return std::abs(val) > cutoff ? 1.0 / val : 0.0;
+    });
+
+    return eigenvectors * filteredEigenValues.asDiagonal() * eigenvectors.transpose();
+
+}
+} // namespace NetworKit
+
+/*
 void KronReductionGTest::validateSamePotentials(const GraphLaplacian &Qred, const GraphLaplacian &Q,
                                                 bool hasSelfLoops) const {
     size_t y = hasSelfLoops ? 0 : 1; // If there are no self-loops, we need to remove one row and
@@ -372,4 +441,4 @@ void KronReductionGTest::validateSamePotentials(const GraphLaplacian &Qred, cons
             << ", x_red: " << x_red(i);
     }
 }
-} // namespace NetworKit
+*/
