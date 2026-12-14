@@ -1,16 +1,28 @@
 #include <networkit/elimination/Elimination.hpp>
+#include <cstdint>
 
 namespace NetworKit {
 
 Elimination::Elimination(const Graph &G, std::vector<node> terminalNodes,
                          count numberNodesToEliminate)
-    : Algorithm(), G(&G), terminalNodes(terminalNodes), isTerminalNode(G.upperNodeIdBound(), false),
+    : Algorithm(), G(&G), terminalNodes(std::move(terminalNodes)), isTerminalNode(G.upperNodeIdBound(), false),
       isEliminated(G.upperNodeIdBound(), false),
-      numberNodesToEliminate(std::move(numberNodesToEliminate)), timer() {
+      numberNodesToEliminate(numberNodesToEliminate), timer() {
 
     validateInput();
     setMemberIsTerminalNode();
     nodesToEliminate.reserve(numberNodesToEliminate);
+}
+
+void Elimination::run() {
+    if (hasRun) {
+        throw std::runtime_error(
+            "Elimination: run() may only be called once; create a new object.");
+    }
+    timer.start();
+    collectNodesToEliminate();
+    timer.stop();
+    hasRun = true;
 }
 
 void Elimination::validateInput() const {
@@ -36,6 +48,7 @@ void Elimination::validateInput() const {
         }
     }
 }
+
 
 void Elimination::setMemberIsTerminalNode() {
     for (node v : terminalNodes) {

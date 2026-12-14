@@ -1,32 +1,41 @@
 #ifndef NETWORKIT_ELIMINATION_AMD_ELIMINATION_HPP_
 #define NETWORKIT_ELIMINATION_AMD_ELIMINATION_HPP_
 
-#include <networkit/elimination/Elimination.hpp>
-#include <networkit/structures/UnionFind.hpp>
-#include <networkit/auxiliary/BucketPriorityQueue.hpp>
-#include <set>
+#include <networkit/elimination/QuotientGraphElimination.hpp>
+#include <vector>
+#include <cstdint>
 
 namespace NetworKit {
 
-class AMDElimination final : public Elimination {
-public:
-    AMDElimination(const Graph &G, std::vector<node> terminalNodes, count numberNodesToEliminate);
+/**
+ * @ingroup elimination
+ * Implements the Approximate Minimum Degree (AMD) elimination algorithm for undirected graphs.
+ * The algorithm selects nodes to eliminate based on their approximate degree, prioritizing nodes with lower
+ * approximate degrees. It maintains a priority queue of nodes and updates their priorities as nodes are
+ * eliminated.
+ */
+class AMDElimination final : public QuotientGraphElimination {
 
-    void run() override;
+public:
+    /**
+     * Constructs an AMDElimination object with the given graph, terminal nodes, and number of nodes
+     * to eliminate.
+     *
+     * @param G The input graph.
+     * @param terminalNodes A vector of terminal nodes that should not be eliminated.
+     * @param numberNodesToEliminate The number of nodes to eliminate from the graph.
+     */
+    using QuotientGraphElimination::QuotientGraphElimination;
+
 
 private:
-    UnionFind uf;
-    Aux::BucketPriorityQueue<int64_t, node> pq;
-    std::vector<std::set<node>> connectedComponents;
-    std::vector<index> nodeToComponent;
+    int64_t initialPriority(node u) const override {
+        return approxDegree[u];
+    }
 
-    void collectNodesToEliminate();
-    void fillPriorityQueue();
-    void mergeCommponents(std::queue<node> &neighborComponents, std::set<node> &component, node u);
-    void insertChildToParentComponent(node parent, node child);
-    void insertNewComponent(node u, node v, std::set<node> &component);
-    void updatePriority(node v);
-    std::set<node> unionNeighborComponents(node v);
+    int64_t computePriority(node u, node /*eliminated*/) const override {
+        return static_cast<int64_t>(approxDegree[u]);
+    }
 };
 
 } // namespace NetworKit

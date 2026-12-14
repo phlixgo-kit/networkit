@@ -6,16 +6,27 @@
 
 namespace NetworKit {
 
+/**
+ * @ingroup elimination
+ * Chooses randomly a set of nodes to eliminate from the graph, excluding the terminal nodes.
+ */
 class RandomElimination final : public Elimination {
 public:
+    /**
+     * Constructs a RandomElimination object with the given graph, terminal nodes, and number of
+     * nodes to eliminate.
+     *
+     * @param G The input graph.
+     * @param terminalNodes Terminal nodes that should not be eliminated.
+     * @param numberNodesToEliminate Number of nodes to eliminate from the graph.
+     */
     RandomElimination(const Graph &G, std::vector<node> terminalNodes,
                       count numberNodesToEliminate);
 
-    void run() override;
 
 private:
     std::vector<node> getEliminationCandidates() const;
-    void selectRandom(std::vector<node> candidateNodes);
+    void collectNodesToEliminate() override;
 };
 
 } // namespace NetworKit

@@ -86,6 +86,8 @@ public:
     /**
      * Returns the number of fill-in edges in the reduced graph compared to the original graph.
      *
+     * @throws std::runtime_error If the algorithm has not been run yet.
+     *
      * @return The number of fill-in edges.
      */
     count getFillIn() const;
@@ -93,6 +95,8 @@ public:
     /**
      * Returns the ratio of the number of edges in the reduced graph to the number of edges in the
      * original graph.
+     *
+     * @throws std::runtime_error If the algorithm has not been run yet.
      *
      * @return The ratio of the number of edges.
      */
@@ -102,6 +106,8 @@ public:
      * Returns the difference in the number of edges between the reduced graph and the original
      * graph.
      *
+     * @throws std::runtime_error If the algorithm has not been run yet.
+     *
      * @return The difference in the number of edges.
      */
     int64_t getEdgeDifference() const;
@@ -110,12 +116,16 @@ public:
      * Returns the time taken for the entire Kron reduction process, including graph to Laplacian
      * conversion, reduced Laplacian calculation, and matrix to graph conversion.
      *
+     * @throws std::runtime_error If the algorithm has not been run yet.
+     *
      * @return The total time taken for the Kron reduction process in seconds.
      */
     double getTotalRunTime() const;
 
     /**
      * Returns the time taken for the graph to Laplacian conversion.
+     *
+     * @throws std::runtime_error If the algorithm has not been run yet.
      *
      * @return The time taken for the graph to Laplacian conversion in seconds.
      */
@@ -124,12 +134,16 @@ public:
     /**
      * Returns the time taken for the reduced Laplacian calculation.
      *
+     * @throws std::runtime_error If the algorithm has not been run yet.
+     *
      * @return The time taken for the reduced Laplacian calculation in seconds.
      */
     double getCalculateReducedLaplacianTime() const;
 
     /**
      * Returns the time taken for the matrix to graph conversion.
+     *
+     * @throws std::runtime_error If the algorithm has not been run yet.
      *
      * @return The time taken for the matrix to graph conversion in seconds.
      */
@@ -138,6 +152,8 @@ public:
     /**
      * Returns the reduced graph Laplacian after the Kron reduction has been performed.
      *
+     * @throws std::runtime_error If the algorithm has not been run yet.
+     *
      * @return The reduced graph Laplacian.
      */
     const GraphLaplacian &getReducedGraphLaplacian() const;
@@ -145,12 +161,16 @@ public:
     /**
      * Returns the original graph Laplacian.
      *
+     * @throws std::runtime_error If the algorithm has not been run yet.
+     *
      * @return The original graph Laplacian.
      */
     const GraphLaplacian &getOriginalGraphLaplacian() const;
 
     /**
      * Returns the reduced graph.
+     *
+     * @throws std::runtime_error If the algorithm has not been run yet.
      *
      * @return The reduced graph.
      */
@@ -160,6 +180,8 @@ public:
      * Returns the memory usage of the Kron reduction process, including the original graph
      * Laplacian, Cholesky factorization, intermediate results, and reduced graph Laplacian.
      *
+     * @throws std::runtime_error If the algorithm has not been run yet.
+     *
      * @return The memory usage of the Kron reduction process.
      */
     const MemoryUsage &getMemoryUsage() const;
@@ -168,6 +190,8 @@ public:
      * Returns the peak memory usage of the Kron reduction process, including the original graph
      * Laplacian, Cholesky factorization, intermediate results, and reduced graph Laplacian.
      *
+     * @throws std::runtime_error If the algorithm has not been run yet.
+     *
      * @return The peak memory usage of the Kron reduction process.
      */
     std::size_t getPeakMemoryUsage() const;
@@ -175,6 +199,8 @@ public:
     /**
      * Returns the ratio of the memory usage of the reduced graph Laplacian to the memory usage of
      * the original graph Laplacian.
+     *
+     * @throws std::runtime_error If the algorithm has not been run yet.
      *
      * @return Memory ratio reduced graph Laplacian to original graph Laplacian.
      */

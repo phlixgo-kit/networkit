@@ -10,17 +10,12 @@ RandomElimination::RandomElimination(const Graph &G, std::vector<node> terminalN
                                      count numberNodesToEliminate)
     : Elimination(G, std::move(terminalNodes), numberNodesToEliminate) {}
 
-void RandomElimination::run() {
-    if (hasRun) {
-        throw std::runtime_error(
-            "RandomElimination: run() may only be called once; create a new object.");
-    }
-    timer.start();
 
-    selectRandom(getEliminationCandidates());
-
-    hasRun = true;
-    timer.stop();
+void RandomElimination::collectNodesToEliminate() {
+    auto candidateNodes = getEliminationCandidates();
+    std::shuffle(candidateNodes.begin(), candidateNodes.end(), Aux::Random::getURNG());
+    candidateNodes.resize(numberNodesToEliminate);
+    nodesToEliminate = std::move(candidateNodes);
 }
 
 std::vector<node> RandomElimination::getEliminationCandidates() const {
@@ -34,11 +29,5 @@ std::vector<node> RandomElimination::getEliminationCandidates() const {
         }
     });
     return candidateNodes;
-}
-
-void RandomElimination::selectRandom(std::vector<node> candidateNodes) {
-    std::shuffle(candidateNodes.begin(), candidateNodes.end(), Aux::Random::getURNG());
-    candidateNodes.resize(numberNodesToEliminate);
-    nodesToEliminate = std::move(candidateNodes);
 }
 } // namespace NetworKit

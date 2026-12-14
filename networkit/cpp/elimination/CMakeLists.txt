@@ -1,5 +1,9 @@
 networkit_add_module(elimination
-    AMDElimination.cpp
+    GreedyElimination.cpp
+    QuotientGraphElimination.cpp
+    AMFElimination.cpp
+    MFElimination.cpp
+    MDElimination.cpp
     Elimination.cpp
     RandomElimination.cpp
     )
