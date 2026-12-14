@@ -1,18 +1,19 @@
-#include <networkit/elimination/MFElimination.hpp>
 #include <iterator>
+#include <networkit/elimination/MFElimination.hpp>
 
 namespace NetworKit {
 
 MFElimination::MFElimination(const Graph &G, std::vector<node> terminalNodes,
                              count numberNodesToEliminate)
     : GreedyElimination(G, std::move(terminalNodes), numberNodesToEliminate),
-      nodeMark(G.upperNodeIdBound(), 0), adjacency(G.upperNodeIdBound()) {}
+      nodeMark(G.upperNodeIdBound(), 0), adjacency(G.upperNodeIdBound()),
+      priority(G.upperNodeIdBound(), 0) {}
 
 void MFElimination::initialize() {
     buildAdjacency();
     G->forNodes([&](node u) {
         if (!isTerminalNode[u]) {
-            priority[u] = initialPriority(u);
+            priority[u] = countNonAdjacentPairs(adjacency[u], adjacency);
             pq.insert(priority[u], u);
         }
     });
@@ -26,25 +27,11 @@ void MFElimination::buildAdjacency() {
     });
 }
 
-int64_t MFElimination::initialPriority(node u) const {
-    count fill = 0;
-    for (auto it = adjacency[u].begin(); it != adjacency[u].end(); ++it) {
-        for (auto jt = std::next(it); jt != adjacency[u].end(); ++jt) {
-            if (!adjacency[*it].contains(*jt)) {
-                ++fill;
-            }
-        }
-    }
-    return fill;
-}
-
 void MFElimination::eliminate(node u) {
     for (node v : adjacency[u]) {
         if (!isTerminalNode[v]) {
             updatePriority(u, v);
         }
-    }
-    for (node v : adjacency[u]) {
         nodeMark[v] = generationCounter;
     }
     updateSecondDegreeNeighborsOfEliminatedNode(u);
@@ -64,7 +51,8 @@ void MFElimination::eliminate(node u) {
  * The non-adjacent pairs in N'(v) change as follows:
  *   - pairs {u, y}, y ∈ Y, disappear because u leaves N(v)        -> -|Y|
  *     (pairs {u, i}, i ∈ I, were edges and never counted)
- *   - non-adjacent pairs inside I become edges (clique on N(elem))    -> -#{ {i,j} ⊆ I : {i,j} ∉ E }
+ *   - non-adjacent pairs inside I become edges (clique on N(elem))    -> -#{ {i,j} ⊆ I : {i,j} ∉ E
+ * }
  *   - pairs {x, y}, x ∈ X, y ∈ Y, are new pairs in N'(v)           -> +#{ (x,y) ∈ X×Y : {x,y} ∉ E }
  *   - pairs inside X ∪ I lie in the clique N(elem)                    -> no fill
  *   - pairs inside Y and pairs {y, i} are unchanged                -> no change
@@ -76,7 +64,7 @@ void MFElimination::eliminate(node u) {
  * @param v A non-terminal neighbor of u whose priority is updated.
  */
 void MFElimination::updatePriority(node eliminated, node v) {
-    // X: nodes that become new neighbors of v (excluding v itself) 
+    // X: nodes that become new neighbors of v (excluding v itself)
     std::unordered_set<node> newNeighborWithoutVNeighbors =
         difference(adjacency[eliminated], adjacency[v]);
     newNeighborWithoutVNeighbors.erase(v);
@@ -94,7 +82,7 @@ void MFElimination::updatePriority(node eliminated, node v) {
         numberNotConnectedNeighbors(newNeighborWithoutVNeighbors, vNeighborsWithoutNewNeighbors);
 
     // -#{{i,j} ⊆ I : {i,j} ∉ E}: non-adjacent pairs in I that become edges of the new clique
-    count numNowConnectedPairs = numOldPairsNowConnected(intersection);
+    count numNowConnectedPairs = countNonAdjacentPairs(intersection, adjacency);
 
     // fill'(v) = fill(v) + newFill - |Y| - numNowConnectedPairs
     count numNodesNotConnectedToEliminatedNode = vNeighborsWithoutNewNeighbors.size();
@@ -140,18 +128,6 @@ count MFElimination::numberNotConnectedNeighbors(const std::unordered_set<node> 
     return numNotConnectedPairs;
 }
 
-count MFElimination::numOldPairsNowConnected(const std::unordered_set<node> &set) const {
-    count numNotConnectedPairs = 0;
-    for (auto it = set.begin(); it != set.end(); ++it) {
-        for (auto jt = std::next(it); jt != set.end(); ++jt) {
-            if (!adjacency[*it].contains(*jt)) {
-                numNotConnectedPairs++;
-            }
-        }
-    }
-    return numNotConnectedPairs;
-}
-
 /**
  * Updates the exact fill of all second-degree neighbors of the eliminated node u.
  *
@@ -177,7 +153,7 @@ void MFElimination::updateSecondDegreeNeighborsOfEliminatedNode(node eliminated)
     // even if the node lies on several new fill edges.
     nodesToUpdatePriority.clear();
 
-    // Enumerate all pairs {a,b} ⊆ N(u).
+    // Enumerate all pairs {a,b} ⊆ N(elem).
     for (auto it = adjacency[eliminated].begin(); it != adjacency[eliminated].end(); ++it) {
         for (auto jt = std::next(it); jt != adjacency[eliminated].end(); ++jt) {
             // Iterate over the smaller neighborhood when searching for common neighbors.
@@ -186,7 +162,7 @@ void MFElimination::updateSecondDegreeNeighborsOfEliminatedNode(node eliminated)
 
             // Only a missing edge {a,b} becomes a new fill edge; existing edges change nothing.
             if (!adjacency[small].contains(big)) {
-                // Every common neighbor u of a and b had {a,b} as a non-adjacent pair in N(u).
+                // Every common neighbor u of a and b had {a,b} as a non-adjacent pair in N(elem).
                 for (node u : adjacency[small]) {
                     // u ≠ elem, u ∉ N(elem) (handled by updatePriority), u adjacent to b,
                     // and u must be in the priority queue (non-terminal).
@@ -211,7 +187,7 @@ void MFElimination::updateAdjacency(node eliminated) {
         adjacency[v].erase(eliminated);
     }
 
-    // Connect all pairs {a,b} ⊆ N(u). Edges are stored in both directions (undirected graph).
+    // Connect all pairs {a,b} ⊆ N(elem). Edges are stored in both directions (undirected graph).
     for (auto it = adjacency[eliminated].begin(); it != adjacency[eliminated].end(); ++it) {
         for (auto jt = std::next(it); jt != adjacency[eliminated].end(); ++jt) {
             adjacency[*it].insert(*jt);

@@ -1,10 +1,10 @@
-#include <gtest/gtest.h>
-#include <networkit/elimination/MFElimination.hpp>
-#include <networkit/graph/Graph.hpp>
 #include <cstdint>
 #include <unordered_set>
 #include <utility>
 #include <vector>
+#include <gtest/gtest.h>
+#include <networkit/elimination/MFElimination.hpp>
+#include <networkit/graph/Graph.hpp>
 
 namespace NetworKit {
 class MFEliminationGTest : public testing::Test {
@@ -71,8 +71,7 @@ TEST_F(MFEliminationGTest, testFillIncreaseChangesNextChoice) {
     // so node 1 (fill 3) is now the minimum.
     MFElimination mf3(G, terminals, 3);
     mf3.run();
-    EXPECT_EQ(mf3.getPriorityQueueContent(),
-              (std::vector<std::pair<int64_t, node>>{
-                  {3, 1}, {4, 2}, {4, 5}, {4, 6}, {4, 7}, {4, 9}}));
+    EXPECT_EQ(mf3.getPriorityQueueContent(), (std::vector<std::pair<int64_t, node>>{
+                                                 {3, 1}, {4, 2}, {4, 5}, {4, 6}, {4, 7}, {4, 9}}));
 }
 } // namespace NetworKit

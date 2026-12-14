@@ -1,32 +1,27 @@
-#include <networkit/elimination/AMFElimination.hpp>
 #include <algorithm>
 #include <iterator>
+#include <networkit/elimination/AMFElimination.hpp>
 
 namespace NetworKit {
 
 AMFElimination::AMFElimination(const Graph &G, std::vector<node> terminalNodes,
                                count numberNodesToEliminate)
-    : QuotientGraphElimination(G, std::move(terminalNodes), numberNodesToEliminate), sharedMemberships(G.upperNodeIdBound()), fillExcessOfCurrentNode(0) {}
-
+    : QuotientGraphElimination(G, std::move(terminalNodes), numberNodesToEliminate),
+      sharedMemberships(G.upperNodeIdBound()), fillExcessOfCurrentNode(0) {}
 
 /**
- * Returns the exact initial fill of u: the number of pairs (a, b) ∈ N(u) × N(u) with a < b and {a, b} ∉ E.
+ * Returns the exact initial fill of u: the number of pairs (a, b) ∈ N(u) × N(u) with a < b and {a,
+ * b} ∉ E.
  */
 int64_t AMFElimination::initialPriority(node u) const {
-    count fill = 0;
-    const auto &nbrs = directNeighbors[u];
-    for (auto it = nbrs.begin(); it != nbrs.end(); ++it)
-        for (auto jt = std::next(it); jt != nbrs.end(); ++jt)
-            if (!directNeighbors[*it].contains(*jt))
-                ++fill;
-    return fill;
+    return countNonAdjacentPairs(directNeighbors[u], directNeighbors);
 }
 
 /**
  * Computes the fill that C(approxDegree[u], 2) overcounts because pairs inside u's old chats
- * are already adjacent; computePriority() subtracts it later. Afterwards s(c, p) is incremented
+ * are already adjacent; computePriority() subtracts it later. Afterwards s(c, elem) is incremented
  * for every old chat c of u. Must run before the membership update, since both steps need the
- * old chats of u without the new chat p.
+ * old chats of u without the new chat elem.
  */
 void AMFElimination::beforeMembershipUpdate(node u, node eliminated) {
     fillExcessOfCurrentNode = calculateFillExcess(u);
@@ -36,10 +31,11 @@ void AMFElimination::beforeMembershipUpdate(node u, node eliminated) {
 }
 
 /**
- * Computes the pairs in N(u) that are already adjacent via u's old chats (without the new chat p):
+ * Computes the pairs in N(u) that are already adjacent via u's old chats (without the new chat
+ * elem):
  *
- *   excess(u) = Σ_c [ C(|L_c|-1, 2) - C(|L_c ∩ L_p|-1, 2) ] - Σ_{c<c'} C(|L_c ∩ L_c'|-1, 2)
- * 
+ *   excess(u) = Σ_c [ C(|L_c|-1, 2) - C(|L_c ∩ L_elem|-1, 2) ] - Σ_{c<c'} C(|L_c ∩ L_c'|-1, 2)
+ *
  * Pairs inside L_elem are excluded because computePriority() already subtracts C(|L_elem|-1, 2).
  */
 int64_t AMFElimination::calculateFillExcess(node u) const {
@@ -80,8 +76,8 @@ count AMFElimination::calculateDoubleCountedBetweenOldChats(node u) const {
 
 int64_t AMFElimination::computePriority(node u, node eliminated) const {
     const count newChatExceptSelf = chatMembers[eliminated].size() - 1;
-    return static_cast<int64_t>(binomial(approxDegree[u], 2)) - static_cast<int64_t>(binomial(newChatExceptSelf, 2))
-                                - fillExcessOfCurrentNode;
+    return static_cast<int64_t>(binomial(approxDegree[u], 2))
+           - static_cast<int64_t>(binomial(newChatExceptSelf, 2)) - fillExcessOfCurrentNode;
 }
 
 count AMFElimination::binomial(count n, count m) {

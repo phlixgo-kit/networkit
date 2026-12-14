@@ -1,12 +1,13 @@
 #ifndef NETWORKIT_ELIMINATION_ELIMINATION_HPP_
 #define NETWORKIT_ELIMINATION_ELIMINATION_HPP_
 
+#include <cstdint>
+#include <stdexcept>
+#include <string>
 #include <vector>
 #include <networkit/auxiliary/Timer.hpp>
 #include <networkit/base/Algorithm.hpp>
 #include <networkit/graph/Graph.hpp>
-#include <stdexcept>
-#include <string>
 
 namespace NetworKit {
 
@@ -57,7 +58,6 @@ protected:
     const Graph *G;                   ///< Pointer to the input graph.
     std::vector<node> terminalNodes;  ///< Terminal nodes that should not be eliminated.
     std::vector<bool> isTerminalNode; ///< isTerminalNode[v] is true iff node v is a terminal node.
-    std::vector<bool> isEliminated;   ///< isEliminated[v] is true iff node v has been eliminated.
     count numberNodesToEliminate;     ///< Number of nodes to eliminate from the graph.
     std::vector<node> nodesToEliminate; ///< Calculated nodes to eliminate
     Aux::Timer timer; ///< Timer measuring the time taken for the decision process of the

@@ -10,7 +10,6 @@ RandomElimination::RandomElimination(const Graph &G, std::vector<node> terminalN
                                      count numberNodesToEliminate)
     : Elimination(G, std::move(terminalNodes), numberNodesToEliminate) {}
 
-
 void RandomElimination::collectNodesToEliminate() {
     auto candidateNodes = getEliminationCandidates();
     std::shuffle(candidateNodes.begin(), candidateNodes.end(), Aux::Random::getURNG());
@@ -19,8 +18,6 @@ void RandomElimination::collectNodesToEliminate() {
 }
 
 std::vector<node> RandomElimination::getEliminationCandidates() const {
-    assert(numberNodesToEliminate > 0);
-    assert(G->numberOfNodes() - terminalNodes.size() >= numberNodesToEliminate);
     std::vector<node> candidateNodes;
     candidateNodes.reserve(G->numberOfNodes() - terminalNodes.size());
     G->forNodes([&](node u) {

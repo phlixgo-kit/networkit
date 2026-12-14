@@ -1,18 +1,18 @@
 #ifndef NETWORKIT_ELIMINATION_AMD_ELIMINATION_HPP_
 #define NETWORKIT_ELIMINATION_AMD_ELIMINATION_HPP_
 
-#include <networkit/elimination/QuotientGraphElimination.hpp>
-#include <vector>
 #include <cstdint>
+#include <vector>
+#include <networkit/elimination/QuotientGraphElimination.hpp>
 
 namespace NetworKit {
 
 /**
  * @ingroup elimination
  * Implements the Approximate Minimum Degree (AMD) elimination algorithm for undirected graphs.
- * The algorithm selects nodes to eliminate based on their approximate degree, prioritizing nodes with lower
- * approximate degrees. It maintains a priority queue of nodes and updates their priorities as nodes are
- * eliminated.
+ * The algorithm selects nodes to eliminate based on their approximate degree, prioritizing nodes
+ * with lower approximate degrees. It maintains a priority queue of nodes and updates their
+ * priorities as nodes are eliminated.
  */
 class AMDElimination final : public QuotientGraphElimination {
 
@@ -27,15 +27,10 @@ public:
      */
     using QuotientGraphElimination::QuotientGraphElimination;
 
-
 private:
-    int64_t initialPriority(node u) const override {
-        return approxDegree[u];
-    }
+    int64_t initialPriority(node u) const override { return approxDegree[u]; }
 
-    int64_t computePriority(node u, node /*eliminated*/) const override {
-        return static_cast<int64_t>(approxDegree[u]);
-    }
+    int64_t computePriority(node u, node /*eliminated*/) const override { return approxDegree[u]; }
 };
 
 } // namespace NetworKit

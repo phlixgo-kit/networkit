@@ -23,7 +23,6 @@ public:
     RandomElimination(const Graph &G, std::vector<node> terminalNodes,
                       count numberNodesToEliminate);
 
-
 private:
     std::vector<node> getEliminationCandidates() const;
     void collectNodesToEliminate() override;

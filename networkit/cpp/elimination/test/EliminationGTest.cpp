@@ -11,9 +11,7 @@ namespace NetworKit {
 
 class EliminationGTest : public testing::Test {
 protected:
-    void SetUp() override {
-        Aux::Random::setSeed(42, false);
-    }
+    void SetUp() override { Aux::Random::setSeed(42, false); }
 };
 
 TEST_F(EliminationGTest, testFalseInput) {

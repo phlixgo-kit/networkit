@@ -9,7 +9,7 @@
 #include <networkit/graph/GraphTools.hpp>
 
 namespace NetworKit::TestGraphs {
-    
+
 inline Graph weightedLoopyGraph(count n, double edgeProbability, double selfLoopFraction) {
     Graph G = ErdosRenyiGenerator(n, edgeProbability).generate();
     G = ConnectedComponents::extractLargestConnectedComponent(G, true);

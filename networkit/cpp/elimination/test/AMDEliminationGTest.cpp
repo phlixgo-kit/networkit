@@ -12,10 +12,10 @@ class AMDEliminationGTest : public testing::Test {
 protected:
     void SetUp() override {
         const std::vector<std::pair<node, node>> edges = {
-            {0, 2},  {0, 5},  {0, 7},  {0, 8},  {0, 12}, {1, 3},  {1, 6},   {1, 7},
-            {1, 8},  {1, 9},  {1, 10}, {1, 11}, {3, 4},  {3, 6},  {3, 8},   {3, 10},
-            {3, 12}, {3, 13}, {4, 8},  {4, 9},  {4, 10}, {5, 7},  {5, 8},   {5, 11},
-            {5, 12}, {6, 7},  {6, 8},  {6, 10}, {6, 12}, {8, 10}, {9, 12},  {10, 11}};
+            {0, 2},  {0, 5},  {0, 7},  {0, 8},  {0, 12}, {1, 3},  {1, 6},  {1, 7},
+            {1, 8},  {1, 9},  {1, 10}, {1, 11}, {3, 4},  {3, 6},  {3, 8},  {3, 10},
+            {3, 12}, {3, 13}, {4, 8},  {4, 9},  {4, 10}, {5, 7},  {5, 8},  {5, 11},
+            {5, 12}, {6, 7},  {6, 8},  {6, 10}, {6, 12}, {8, 10}, {9, 12}, {10, 11}};
         for (auto [u, v] : edges)
             G.addEdge(u, v);
     }
@@ -30,14 +30,15 @@ protected:
         {2, 8}, {9}, {0}, {}, {9}, {}, {}, {}, {0}, {1, 4}, {}, {}, {}, {}};
 
     const std::vector<std::unordered_set<node>> expectedChatMemberships = {
-        {7, 12}, {7, 10}, {}, {10, 12}, {10}, {7, 10, 12}, {7, 10, 12}, {}, {10}, {12}, {}, {}, {}, {}};
+        {7, 12}, {7, 10}, {},   {10, 12}, {10}, {7, 10, 12}, {7, 10, 12},
+        {},      {10},    {12}, {},       {},   {},          {}};
 
     const std::vector<std::unordered_set<node>> expectedChatMembers = {
-        {}, {}, {}, {}, {}, {}, {}, {0, 1, 5, 6}, {}, {}, {1, 3, 4, 5, 6, 8}, {}, {0, 3, 5, 6, 9}, {}};
+        {}, {}, {}, {}, {}, {}, {}, {0, 1, 5, 6}, {}, {}, {1, 3, 4, 5, 6, 8}, {}, {0, 3, 5, 6, 9},
+        {}};
 
     const std::vector<std::pair<int64_t, node>> expectedQueue = {
         {6, 8}, {7, 0}, {7, 1}, {8, 5}, {8, 6}};
-
 };
 
 TEST_F(AMDEliminationGTest, testCorrectOrder) {
@@ -46,7 +47,6 @@ TEST_F(AMDEliminationGTest, testCorrectOrder) {
     EXPECT_EQ(amd.getNodesToEliminate(), expectedOrder)
         << "AMD elimination did not produce the expected order of eliminated nodes.";
 }
-
 
 TEST_F(AMDEliminationGTest, testCorrectDirectNeighbors) {
     AMDElimination amd(G, terminals, numberNodesToEliminate);

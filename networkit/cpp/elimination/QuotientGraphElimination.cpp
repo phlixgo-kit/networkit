@@ -1,16 +1,14 @@
-#include <networkit/elimination/QuotientGraphElimination.hpp>
 #include <algorithm>
+#include <networkit/elimination/QuotientGraphElimination.hpp>
 
 namespace NetworKit {
 
-QuotientGraphElimination::QuotientGraphElimination(const Graph &G, std::vector<node> terminalNodes, count numberNodesToEliminate)
+QuotientGraphElimination::QuotientGraphElimination(const Graph &G, std::vector<node> terminalNodes,
+                                                   count numberNodesToEliminate)
     : GreedyElimination(G, std::move(terminalNodes), numberNodesToEliminate),
-        directNeighbors(G.upperNodeIdBound()),
-        chatMemberships(G.upperNodeIdBound()),
-        chatMembers(G.upperNodeIdBound()),
-        visited(G.upperNodeIdBound(), 0),
-        numberDiffChatMembers(G.upperNodeIdBound(), 0),
-        approxDegree(G.upperNodeIdBound(), 0) {}
+      directNeighbors(G.upperNodeIdBound()), chatMemberships(G.upperNodeIdBound()),
+      chatMembers(G.upperNodeIdBound()), visited(G.upperNodeIdBound(), 0),
+      numberDiffChatMembers(G.upperNodeIdBound(), 0), approxDegree(G.upperNodeIdBound(), 0) {}
 
 void QuotientGraphElimination::initialize() {
     G->forNodes([&](node u) {
@@ -21,8 +19,7 @@ void QuotientGraphElimination::initialize() {
     });
     G->forNodes([&](node u) {
         if (!isTerminalNode[u]) {
-            priority[u] = initialPriority(u);
-            pq.insert(priority[u], u);
+            pq.insert(initialPriority(u), u);
         }
     });
 }
@@ -56,7 +53,7 @@ void QuotientGraphElimination::buildNewChat(node eliminated) {
 
 void QuotientGraphElimination::updateApproxPriority(node eliminated) {
     calculateChatCount(eliminated);
-    const count numChatMembersExpectSelf = chatMembers[eliminated].size() - 1;
+    const count numChatMembersExcepctSelf = chatMembers[eliminated].size() - 1;
 
     for (node u : chatMembers[eliminated]) {
         removeAbsorbedChats(u);
@@ -65,20 +62,20 @@ void QuotientGraphElimination::updateApproxPriority(node eliminated) {
         beforeMembershipUpdate(u, eliminated);
         updateMembership(eliminated, u);
 
-        calculateApproxDegree(chatMembersCount, numChatMembersExpectSelf, u);
+        calculateApproxDegree(chatMembersCount, numChatMembersExcepctSelf, u);
 
         if (!isTerminalNode[u]) {
-            priority[u] = computePriority(u, eliminated);
-            pq.changeKey(priority[u], u);
+            pq.changeKey(computePriority(u, eliminated), u);
         }
     }
 }
 
-void QuotientGraphElimination::calculateApproxDegree(count chatMembersCount, count numChatMembersExpectSelf, node u) {
+void QuotientGraphElimination::calculateApproxDegree(count chatMembersCount,
+                                                     count numChatMembersExcepctSelf, node u) {
     const count firstUpperBound = G->numberOfNodes() - nodesToEliminate.size() - 1;
-    const count secondUpperBound = approxDegree[u] + numChatMembersExpectSelf;
+    const count secondUpperBound = approxDegree[u] + numChatMembersExcepctSelf;
     const count thirdUpperBound =
-        directNeighbors[u].size() + numChatMembersExpectSelf + chatMembersCount;
+        directNeighbors[u].size() + numChatMembersExcepctSelf + chatMembersCount;
     approxDegree[u] = std::min({firstUpperBound, secondUpperBound, thirdUpperBound});
 }
 
@@ -95,15 +92,14 @@ void QuotientGraphElimination::calculateChatCount(node eliminated) {
 }
 
 void QuotientGraphElimination::removeAbsorbedChats(node u) {
-    std::unordered_set<node> eliminateMembership;
-    for (node v : chatMemberships[u]) {
-        if (numberDiffChatMembers[v] == 0) {
-            std::unordered_set<node>().swap(chatMembers[v]);
-            eliminateMembership.insert(v);
+    for (auto it = chatMemberships[u].begin(); it != chatMemberships[u].end();) {
+        if (numberDiffChatMembers[*it] == 0) {
+            std::unordered_set<node>().swap(chatMembers[*it]);
+            it = chatMemberships[u].erase(it);
+        } else {
+            ++it;
         }
     }
-    for (node v : eliminateMembership)
-        chatMemberships[u].erase(v);
 }
 
 count QuotientGraphElimination::sumOfChatMembers(node u) const {

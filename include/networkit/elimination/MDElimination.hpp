@@ -1,9 +1,9 @@
 #ifndef NETWORKIT_ELIMINATION_MD_ELIMINATION_HPP_
 #define NETWORKIT_ELIMINATION_MD_ELIMINATION_HPP_
 
-#include <networkit/elimination/QuotientGraphElimination.hpp>
-#include <vector>
 #include <cstdint>
+#include <vector>
+#include <networkit/elimination/QuotientGraphElimination.hpp>
 
 namespace NetworKit {
 
@@ -28,15 +28,14 @@ public:
     MDElimination(const Graph &G, std::vector<node> terminalNodes, count numberNodesToEliminate);
 
 private:
+    mutable std::vector<count>
+        nodeMark;            ///< Marks nodes to avoid double counting during degree calculations
+    mutable count markStamp; ///< Stamp to track the current generation of node markings for degree
+                             ///< calculations
 
-    mutable std::vector<count> nodeMark; ///< Marks nodes to avoid double counting during degree calculations
-    mutable count markStamp; ///< Stamp to track the current generation of node markings for degree calculations
-
-    int64_t initialPriority(node u) const override {
-        return static_cast<int64_t>(approxDegree[u]);
-    }
+    int64_t initialPriority(node u) const override { return static_cast<int64_t>(approxDegree[u]); }
     int64_t computePriority(node u, node /*eliminated*/) const override;
-    
+
     void conditionalCounterIncrease(int64_t &counter, node neighbor) const;
 };
 

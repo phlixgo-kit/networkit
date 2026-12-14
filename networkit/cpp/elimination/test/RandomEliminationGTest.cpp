@@ -20,9 +20,8 @@ protected:
         terminalNodes.resize(10);
     }
     Graph G;
-    std::vector<node> terminalNodes; 
+    std::vector<node> terminalNodes;
 };
-
 
 TEST_F(RandomEliminationGTest, testRandomEliminationEliminateAll) {
     RandomElimination re(G, terminalNodes, G.numberOfNodes() - terminalNodes.size());
